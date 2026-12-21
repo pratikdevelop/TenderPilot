@@ -13,11 +13,11 @@ Use Session pooler for the long-running Django development server when connectin
 
 ## 2. Configure the local environment
 
-Open the existing \`.env\` in the repository root. Keep real credentials local; never commit this file.
+Open the existing `.env` in the repository root. Keep real credentials local; never commit this file.
 
 Set the following values using the values copied from Supabase's Session pooler panel:
 
-\`\`\`dotenv
+```dotenv
 DB_ENGINE=postgresql
 POSTGRES_DB=postgres
 POSTGRES_USER=postgres.<YOUR_PROJECT_REF>
@@ -26,17 +26,17 @@ POSTGRES_HOST=<YOUR_SESSION_POOLER_HOST>
 POSTGRES_PORT=5432
 POSTGRES_SSLMODE=require
 DB_CONN_MAX_AGE=60
-\`\`\`
+```
 
-The username, host and port must match the Session pooler connection string exactly. If the database password contains special characters, using the separate \`POSTGRES_PASSWORD\` variable avoids manually URL-encoding it.
+The username, host and port must match the Session pooler connection string exactly. If the database password contains special characters, using the separate `POSTGRES_PASSWORD` variable avoids manually URL-encoding it.
 
 ## 3. Enable pgvector
 
-In the Supabase dashboard, open **Database -> Extensions**, search for \`vector\`, and enable it. Alternatively, run this in the Supabase SQL Editor:
+In the Supabase dashboard, open **Database -> Extensions**, search for `vector`, and enable it. Alternatively, run this in the Supabase SQL Editor:
 
-\`\`\`sql
+```sql
 create extension if not exists vector with schema extensions;
-\`\`\`
+```
 
 The current starter includes the pgvector Python package, but its domain models do not yet define embedding columns or vector search queries. Enabling the extension prepares the database for that later feature.
 
@@ -44,72 +44,72 @@ The current starter includes the pgvector Python package, but its domain models 
 
 With the project virtual environment active:
 
-\`\`\`bash
+```bash
 python manage.py check
 python manage.py migrate
 python manage.py shell -c "from django.db import connection; connection.ensure_connection(); print('Database:', connection.vendor)"
-\`\`\`
+```
 
 Expected final output:
 
-\`\`\`text
+```text
 Database: postgresql
-\`\`\`
+```
 
 Migrations create the TenderPilot tables in your Supabase database. If the connection fails, verify the Session pooler host, port 5432, username (which includes the project reference), database password, and SSL mode.
 
 ## 5. Configure Groq
 
 1. Create an API key in the Groq console.
-2. Add it to your local \`.env\`:
+2. Add it to your local `.env`:
 
-\`\`\`dotenv
+```dotenv
 GROQ_API_KEY=<YOUR_GROQ_API_KEY>
 GROQ_MODEL=openai/gpt-oss-20b
-\`\`\`
+```
 
 3. Install the Groq SDK (Python 3.12 environment):
 
-\`\`\`bash
+```bash
 uv sync --active --all-groups --extra ai
-\`\`\`
+```
 
 4. Test the client:
 
-\`\`\`bash
+```bash
 python manage.py shell
-\`\`\`
+```
 
 Then run:
 
-\`\`\`python
+```python
 from apps.core.ai import generate_chat_completion
 
 reply = generate_chat_completion([
     {"role": "user", "content": "Reply with: TenderPilot Groq connection works."}
 ])
 print(reply)
-\`\`\`
+```
 
 The model ID is configurable because hosted model availability and rate limits can change. Check the current model list and your account's limits in the Groq console.
 
 ## 6. Run Redis locally
 
-Install Docker Engine and the Compose plugin if they are not already installed. Set a URL-safe value for \`REDIS_PASSWORD\` in \`.env\`, and use the same password in the host-side \`REDIS_URL\`:
+Install Docker Engine and the Compose plugin if they are not already installed. Set a URL-safe value for `REDIS_PASSWORD` in `.env`, and use the same password in the host-side `REDIS_URL`:
 
-\`\`\`dotenv
+```dotenv
 REDIS_PASSWORD=your-local-url-safe-password
 REDIS_URL=redis://:your-local-url-safe-password@127.0.0.1:6379/0
-\`\`\`
+```
 
 Start Redis:
 
-\`\`\`bash
+```bash
 docker compose up -d redis
 docker compose ps
-\`\`\`
+```
 
-The Redis port is bound to localhost only. Django running directly on your laptop uses \`127.0.0.1:6379\`. Containerized Django services use the internal Redis hostname.
+The Redis port is bound to localhost only. Django running directly on your laptop uses `127.0.0.1:6379`. Containerized Django services use the internal Redis hostname.
 
 ## Free-tier limitations
 
