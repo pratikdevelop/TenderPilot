@@ -3,7 +3,6 @@
 Development defaults are intentionally convenient. Production fails closed when
 required secrets, hosts, or database configuration are missing.
 """
-import os
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -80,7 +79,7 @@ if DB_ENGINE == "postgresql":
         "NAME": config("POSTGRES_DB"),
         "USER": config("POSTGRES_USER"),
         "PASSWORD": config("POSTGRES_PASSWORD"),
-        "HOST": config("POSTGRES_HOST", default="postgres" if config("DOCKER", default=False, cast=bool) else "127.0.0.1"),
+        "HOST": config("POSTGRES_HOST", default="127.0.0.1"),
         "PORT": config("POSTGRES_PORT", default="5432"),
         "CONN_MAX_AGE": config("DB_CONN_MAX_AGE", default=60, cast=int),
         "CONN_HEALTH_CHECKS": True,
@@ -140,7 +139,6 @@ CELERY_TASK_TIME_LIMIT = 30 * 60
 CELERY_TASK_SOFT_TIME_LIMIT = 25 * 60
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
-# Security controls are enabled for all non-debug deployments.
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 X_FRAME_OPTIONS = "DENY"
@@ -156,7 +154,7 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = config("DJANGO_HSTS_SECONDS", default=31_536_000, cast=int)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = config("DJANGO_HSTS_PRELOAD", default=False, cast=bool)
-    SECURE_REDIRECT_EXEMPT = [r"^health/live/$"]
+    SECURE_REDIRECT_EXEMPT = [r"^health/(live|ready)/$"]
 
 LOG_LEVEL = config("LOG_LEVEL", default="INFO")
 LOGGING = {
