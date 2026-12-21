@@ -111,7 +111,10 @@ def workspace_detail(request, pk):
         if can_manage
         else None
     )
-    invitation_url = request.session.pop("workspace_invitation_url", None)
+    invitation_url = None
+    if request.session.get("workspace_invitation_organization_id") == organization.pk:
+        invitation_url = request.session.pop("workspace_invitation_url", None)
+        request.session.pop("workspace_invitation_organization_id", None)
     context = {
         "organization": organization,
         "role": role,
@@ -181,6 +184,7 @@ def invite_member(request, pk):
     )
     invite_path = reverse("accept_workspace_invitation", kwargs={"token": token})
     request.session["workspace_invitation_url"] = request.build_absolute_uri(invite_path)
+    request.session["workspace_invitation_organization_id"] = organization.pk
     messages.success(
         request,
         "Invitation created. Share the one-time link with the invited person.",
