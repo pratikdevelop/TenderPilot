@@ -1,0 +1,120 @@
+import json
+import uuid
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.test import Client
+
+from apps.organizations.models import SupabaseIdentity
+
+
+@pytest.fixture
+def verified_supabase_user():
+    return {
+        "id": str(uuid.uuid4()),
+        "email": "tenderpilot.user@example.com",
+        "email_confirmed_at": "2026-12-21T10:00:00Z",
+        "user_metadata": {"full_name": "Tender Pilot"},
+    }
+
+
+@pytest.mark.django_db
+def test_verified_supabase_user_creates_local_user_and_session(
+    settings, verified_supabase_user
+):
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    client = Client()
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = client.post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 200
+    assert response.json()["authenticated"] is True
+    user = get_user_model().objects.get(email="tenderpilot.user@example.com")
+    assert user.first_name == "Tender"
+    assert user.last_name == "Pilot"
+    assert not user.has_usable_password()
+    assert SupabaseIdentity.objects.get(user=user).supabase_user_id == uuid.UUID(
+        verified_supabase_user["id"]
+    )
+    assert "_auth_user_id" in client.session
+
+
+@pytest.mark.django_db
+def test_existing_user_is_linked_without_replacing_user_or_foreign_keys(
+    settings, verified_supabase_user
+):
+    User = get_user_model()
+    existing = User.objects.create_user(
+        username="legacy-user",
+        email="tenderpilot.user@example.com",
+        password="legacy-local-password",
+    )
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 200
+    identity = SupabaseIdentity.objects.get(
+        supabase_user_id=uuid.UUID(verified_supabase_user["id"])
+    )
+    assert identity.user_id == existing.pk
+    assert User.objects.filter(email="tenderpilot.user@example.com").count() == 1
+    assert existing.has_usable_password()
+
+
+@pytest.mark.django_db
+def test_unverified_email_is_rejected(settings, verified_supabase_user):
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    verified_supabase_user["email_confirmed_at"] = None
+    client = Client()
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = client.post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 403
+    assert get_user_model().objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_privileged_local_user_requires_manual_identity_link(
+    settings, verified_supabase_user
+):
+    User = get_user_model()
+    User.objects.create_superuser(
+        username="admin",
+        email="tenderpilot.user@example.com",
+        password="admin-local-password",
+    )
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 409
+    assert SupabaseIdentity.objects.count() == 0

@@ -1,0 +1,65 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TenderPilot{% endblock %}</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #17212b; background: #f5f7fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    a { color: #1769aa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem max(1.25rem, calc((100% - 1040px)/2)); background: white; border-bottom: 1px solid #e3e8ef; }
+    .brand { color: #142638; font-weight: 750; letter-spacing: -.03em; font-size: 1.2rem; }
+    nav { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    main { width: min(100% - 2rem, 1040px); margin: 3rem auto; }
+    .panel { width: min(100%, 460px); margin: 0 auto; background: white; border: 1px solid #e3e8ef; border-radius: 16px; padding: 2rem; box-shadow: 0 8px 30px rgba(16,35,56,.05); }
+    h1 { margin: 0 0 .5rem; font-size: 1.8rem; letter-spacing: -.04em; }
+    h2 { letter-spacing: -.03em; }
+    .muted { color: #627184; line-height: 1.55; }
+    label { display: block; margin: 1rem 0 .4rem; font-size: .9rem; font-weight: 650; }
+    input { width: 100%; padding: .8rem .9rem; border: 1px solid #cbd5e1; border-radius: 9px; font: inherit; }
+    input:focus { outline: 3px solid rgba(37,113,185,.15); border-color: #2571b9; }
+    button { border: 0; border-radius: 9px; padding: .8rem 1rem; background: #1769aa; color: white; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .primary { width: 100%; margin-top: 1.3rem; }
+    .links { display: flex; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin-top: 1.2rem; font-size: .92rem; }
+    [data-auth-message] { margin-top: 1rem; padding: .8rem; border-radius: 8px; background: #eef4fa; color: #24405b; line-height: 1.5; }
+    [data-auth-message][hidden] { display: none; }
+    .warning { background: #fff7e6; color: #7a4f00; padding: .8rem; border-radius: 8px; margin-top: 1rem; }
+    .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .tile { background: white; border: 1px solid #e3e8ef; padding: 1.2rem; border-radius: 12px; }
+    footer { text-align: center; padding: 2rem 1rem; color: #748296; font-size: .85rem; }
+    form.inline { display: inline; }
+    form.inline button { padding: .45rem .7rem; font-size: .9rem; background: #edf2f7; color: #26384a; }
+    @media (max-width: 520px) { header { align-items: flex-start; flex-direction: column; } main { margin: 1.5rem auto; } .panel { padding: 1.4rem; } }
+  </style>
+</head>
+<body data-auth-page="{{ auth_mode|default:'app' }}">
+<header>
+  <a class="brand" href="/">TenderPilot</a>
+  <nav>
+    {% if request.user.is_authenticated %}
+      <span class="muted">{{ request.user.email }}</span>
+      <form class="inline" data-auth-logout>{% csrf_token %}<button type="submit">Sign out</button></form>
+    {% else %}
+      <a href="{% url 'auth_login' %}">Sign in</a>
+      <a href="{% url 'auth_signup' %}">Create account</a>
+    {% endif %}
+  </nav>
+</header>
+<main>{% block content %}{% endblock %}</main>
+<footer>TenderPilot · AI-assisted tender intelligence and bid management</footer>
+{% if supabase_auth_configured %}
+<script>
+window.TENDERPILOT_SUPABASE = {
+  url: "{{ supabase_url|escapejs }}",
+  publishableKey: "{{ supabase_publishable_key|escapejs }}"
+};
+</script>
+<script type="module" src="{% static 'js/supabase-auth.js' %}"></script>
+{% endif %}
+</body>
+</html>

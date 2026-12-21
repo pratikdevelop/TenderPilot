@@ -4,50 +4,36 @@ AI-assisted tender intelligence and bid management for Indian businesses.
 
 ## Runtime and local development
 
-TenderPilot uses **Python 3.12 managed by uv**. Your system Python 3.8 is not changed.
+TenderPilot uses Python 3.12 managed by uv. Your system Python 3.8 is not changed.
 
-### Linux / macOS
+    uv python install 3.12
+    uv venv --python 3.12 .venv
+    source .venv/bin/activate
+    uv sync --active --all-groups --extra ai
 
-From the repository root, on the \`deployment\` branch:
+## Services
 
-\`\`\`bash
-uv python install 3.12
-uv venv --python 3.12 .venv
-source .venv/bin/activate
-uv sync --active --all-groups --extra ai
-\`\`\`
+- PostgreSQL: Supabase Session pooler. Configure POSTGRES_* values in .env.
+- Authentication: Supabase Auth for registration, email confirmation, sign-in and password recovery. Django mirrors verified identities to its existing User model and keeps application ownership and permissions in Django.
+- Redis/Celery: Redis Cloud via REDIS_URL.
+- AI: Groq via GROQ_API_KEY and GROQ_MODEL.
 
-### Windows PowerShell
+See docs/supabase-groq-setup.md and docs/supabase-auth.md for setup instructions.
 
-\`\`\`powershell
-uv python install 3.12
-uv venv --python 3.12 .venv
-.\\.venv\\Scripts\\Activate.ps1
-uv sync --active --all-groups --extra ai
-\`\`\`
+## Run locally
 
-## Supabase PostgreSQL + Groq
+    python manage.py migrate
+    python manage.py check
+    python manage.py runserver
 
-TenderPilot can use Supabase-hosted PostgreSQL instead of running a local PostgreSQL server. See [Supabase + Groq setup](docs/supabase-groq-setup.md).
-
-- Supabase connection: use the **Session pooler** connection values from Dashboard -> Connect. Set SSL mode to \`require\`.
-- AI provider: Groq's official Python SDK. Configure \`GROQ_API_KEY\` and \`GROQ_MODEL\` in \`.env\`.
-- Redis: run locally with \`docker compose up -d redis\` while developing on the host, or use the Compose Redis service for the containerized stack.
-
-Keep SQLite as the default in \`.env\` until your Supabase credentials are filled in. Never commit \`.env\` or API keys.
+Open /auth/signup/ to register and /auth/login/ to sign in. The dashboard is at /dashboard/.
 
 ## Python 3.8 fallback
 
-Python 3.8 fallback pins and their end-of-life/security caveats are documented in \`compat/README.md\`. The current Groq SDK requires Python 3.10+, so the \`ai\` extra is intentionally unavailable in the Python 3.8 compatibility profile. Use Python 3.12 for AI development and deployment.
+Python 3.8 fallback pins and end-of-life/security caveats are documented in compat/README.md. Groq and browser authentication integration target Python 3.12.
 
-## Production baseline
+## Production and security status
 
-The \`deployment\` branch includes Django production settings, PostgreSQL support, password-protected Redis, a migration service, persistent media storage, health endpoints, CI and deployment documentation.
+The deployment branch includes Django production settings, Supabase PostgreSQL support, Redis Cloud configuration, health endpoints, CI and deployment documentation.
 
-## Scope and security status
-
-The current code provides organization, tender, document metadata, bid and compliance domain models, Django admin, operational health endpoints and a reusable Groq client wrapper. It is a deployable foundation, **not yet a complete production SaaS**: tenant isolation, customer-facing CRUD workflows, secure private file delivery, malware scanning, tender-source ingestion, AI extraction, audit logging and billing remain to be implemented and reviewed.
-
-The Supabase Free plan is suitable for development and a portfolio demo, not a production availability guarantee. Do not store confidential bid documents until authorization, private storage, malware scanning, backups and tenant isolation are implemented and reviewed.
-
-AI output must remain advisory. Humans must verify source clauses, eligibility decisions and all bid declarations. Do not automate legally binding bid submission.
+This remains a deployable foundation, not a complete tender SaaS product. Organization-level tenant isolation, customer-facing tender CRUD workflows, secure private file delivery, malware scanning, tender-source ingestion, AI extraction, audit logging and billing remain to be implemented and independently reviewed. Do not onboard customers or confidential tender documents until those controls are complete.
