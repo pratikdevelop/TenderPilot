@@ -2,8 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, deployment]
   pull_request:
+    branches: [main, deployment]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -16,11 +24,40 @@ jobs:
           enable-cache: true
       - name: Set up project Python
         run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --all-groups
-      - name: Django checks
-        run: uv run python manage.py check
-      - name: Tests
+      - name: Resolve and sync locked dependencies
+        run: |
+          uv lock
+          uv sync --all-groups --extra ai
+      - name: Django deployment checks
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+          DB_ENGINE: sqlite
+        run: uv run python manage.py check --deploy
+      - name: Generate and verify database migrations
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment
+          DJANGO_DEBUG: "true"
+        run: |
+          uv run python manage.py makemigrations --noinput
+          uv run python manage.py makemigrations --check --dry-run
+      - name: Test
+        env:
+          DJANGO_SECRET_KEY: ci-test-secret
+          DJANGO_DEBUG: "true"
         run: uv run pytest
       - name: Lint
         run: uv run ruff check .
+      - name: Build production image
+        run: docker build --pull -t tenderpilot:ci .
+      - name: Commit generated lock and migrations to deployment branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment'
+        run: |
+          if [[ -n "$(git status --porcelain uv.lock apps/*/migrations)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add uv.lock apps/*/migrations
+            git commit -m "chore: commit resolved lockfile and initial migrations"
+            git push
+          fi
