@@ -35,4 +35,4 @@ class Bid(models.Model):
         constraints = [models.UniqueConstraint(fields=("organization", "tender"), name="uniq_org_tender_bid")]
 
     def __str__(self):
-        return "{} — {}".format(self.organization.name, self.tender.title[:70])
+        return f"{self.organization.name} — {self.tender.title[:70]}"
