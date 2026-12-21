@@ -20,7 +20,6 @@ from .models import (
     OrganizationMembership,
 )
 
-
 INVITATION_LIFETIME = timedelta(days=7)
 
 
