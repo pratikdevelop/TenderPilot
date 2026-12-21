@@ -4,60 +4,56 @@ AI-assisted tender intelligence and bid management for Indian businesses.
 
 ## Runtime and local development
 
-The supported development/production runtime is Python 3.12 managed by uv. Your system Python 3.8 is not changed.
+TenderPilot uses **Python 3.12 managed by uv**. Your system Python 3.8 is not changed. The repository does not pin uv to a specific minor release; current uv releases such as 0.13.9 are allowed.
+
+### Linux / macOS
+
+From the repository root, on the `deployment` branch:
 
 ```bash
+# Install managed Python (you have already done this if it says 3.12.16 installed)
 uv python install 3.12
-uv sync --all-groups --extra ai
+
+# Create the project virtual environment explicitly
+uv venv --python 3.12 .venv
+
+# Activate it
+source .venv/bin/activate
+
+# Install project, development, and optional AI dependencies into .venv
+uv sync --active --all-groups --extra ai
+
+# Create your local environment file
 cp .env.example .env
-uv run python manage.py migrate
-uv run python manage.py runserver
+
+# Initialize the database and start Django
+uv run --active python manage.py migrate
+uv run --active python manage.py runserver
 ```
 
-Windows PowerShell:
+### Windows PowerShell
 
 ```powershell
 uv python install 3.12
-uv sync --all-groups --extra ai
+uv venv --python 3.12 .venv
+.\.venv\Scripts\Activate.ps1
+uv sync --active --all-groups --extra ai
 Copy-Item .env.example .env
-uv run python manage.py migrate
-uv run python manage.py runserver
+uv run --active python manage.py migrate
+uv run --active python manage.py runserver
 ```
 
-Python 3.8 fallback package markers and their end-of-life caveats are documented in `compat/README.md`. Do not deploy Python 3.8.
+You can also run `uv sync --all-groups --extra ai` without manually creating the environment; uv automatically creates `.venv` using `.python-version`. The explicit steps above are provided because some developers prefer to create and activate the virtual environment first.
+
+### Python 3.8 fallback
+
+Python 3.8 fallback pins and their end-of-life/security caveats are documented in `compat/README.md`. This mode is for compatibility testing only; do not deploy Python 3.8.
 
 ## Production baseline
 
 The `deployment` branch includes a non-root Docker image, PostgreSQL/pgvector, password-protected Redis, one-shot migration service, persistent media volume, liveness/readiness checks, secure Django settings, CI, and a production runbook.
 
 See [Production deployment runbook](docs/production-deployment.md).
-
-## Run the stack locally with Docker Compose
-
-Create a local `.env` with strong throwaway values and set at least:
-
-```dotenv
-DJANGO_SECRET_KEY=replace-with-a-long-random-local-secret
-DJANGO_DEBUG=false
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
-DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost
-POSTGRES_DB=tenderpilot
-POSTGRES_USER=tenderpilot
-POSTGRES_PASSWORD=replace-with-a-local-db-password
-POSTGRES_SSLMODE=disable
-REDIS_PASSWORD=replace-with-a-local-redis-password
-```
-
-Then run:
-
-```bash
-docker compose config
-docker compose up --build -d
-docker compose ps
-docker compose logs -f web worker
-```
-
-Put a TLS reverse proxy in front of the web service before any public exposure.
 
 ## Scope and security status
 
