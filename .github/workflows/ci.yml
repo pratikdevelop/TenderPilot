@@ -68,7 +68,7 @@ jobs:
           DJANGO_SECRET_KEY: ci-test-secret
           DJANGO_DEBUG: "true"
         run: |
-          uv run python manage.py makemigrations --noinput
+          uv run python manage.py makemigrations organizations tenders compliance bids --noinput
           uv run python manage.py makemigrations --check --dry-run
       - name: Apply migrations to PostgreSQL
         env:
