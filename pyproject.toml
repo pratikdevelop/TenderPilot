@@ -54,7 +54,6 @@ package = false
 # Do not select the laptop's system Python. uv will download the exact
 # project interpreter (.python-version) into its own managed Python directory.
 python-preference = "only-managed"
-required-version = ">=0.10.0,<0.11.0"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
