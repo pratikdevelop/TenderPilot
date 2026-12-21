@@ -1,8 +1,4 @@
-"""Hardened Django settings for TenderPilot.
-
-Development defaults are intentionally convenient. Production fails closed when
-required secrets, hosts, or database configuration are missing.
-"""
+"""Hardened Django settings for TenderPilot."""
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -32,7 +28,6 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "apps.authentication.apps.AuthenticationConfig",
     "django_filters",
     "drf_spectacular",
     "apps.core.apps.CoreConfig",
@@ -41,7 +36,6 @@ INSTALLED_APPS = [
     "apps.compliance.apps.ComplianceConfig",
     "apps.bids.apps.BidsConfig",
 ]
-
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -52,7 +46,6 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
-
 if find_spec("corsheaders") is not None:
     INSTALLED_APPS.insert(INSTALLED_APPS.index("rest_framework"), "corsheaders")
     MIDDLEWARE.insert(2, "corsheaders.middleware.CorsMiddleware")
@@ -105,6 +98,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
@@ -117,11 +111,10 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 2000
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "apps.authentication.authentication.SupabaseJWTAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
-    "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
@@ -136,18 +129,22 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
-# Supabase Auth uses only the project URL and public publishable/anon key.
-# Never put the Supabase service-role secret in frontend settings.
+# Only publishable/legacy anon keys are passed to the browser.
 SUPABASE_URL = config("SUPABASE_URL", default="").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = config(
     "SUPABASE_PUBLISHABLE_KEY",
     default=config("SUPABASE_ANON_KEY", default=""),
 )
+SUPABASE_REQUIRE_EMAIL_VERIFICATION = config(
+    "SUPABASE_REQUIRE_EMAIL_VERIFICATION", default=True, cast=bool
+)
+SUPABASE_AUTH_TIMEOUT = config("SUPABASE_AUTH_TIMEOUT", default=8, cast=int)
+SUPABASE_DJANGO_SESSION_AGE = config(
+    "SUPABASE_DJANGO_SESSION_AGE", default=3300, cast=int
+)
 
-# AI provider: Groq only. The API key is optional until AI features are invoked.
 GROQ_API_KEY = config("GROQ_API_KEY", default="")
 GROQ_MODEL = config("GROQ_MODEL", default="openai/gpt-oss-20b")
-
 REDIS_URL = config("REDIS_URL", default="redis://127.0.0.1:6379/0")
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL

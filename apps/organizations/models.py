@@ -46,3 +46,21 @@ class CompanyDocument(models.Model):
 
     def __str__(self):
         return f"{self.organization.name} — {self.get_document_type_display()}"
+
+
+class SupabaseIdentity(models.Model):
+    """Links a verified Supabase Auth UUID to an existing Django user row."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="supabase_identity",
+    )
+    supabase_user_id = models.UUIDField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} ({self.supabase_user_id})"
