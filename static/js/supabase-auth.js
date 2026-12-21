@@ -24,7 +24,7 @@ function showMessage(message, kind = "info") {
 
 function getCsrfToken() {
   const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
-  if (input?.value) return input.value;
+  if (input?.value && input.value !== "NOTPROVIDED") return input.value;
   const match = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/);
   return match ? decodeURIComponent(match[1]) : "";
 }

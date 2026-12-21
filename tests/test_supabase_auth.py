@@ -122,3 +122,12 @@ def test_privileged_local_user_requires_manual_identity_link(
 
     assert response.status_code == 409
     assert SupabaseIdentity.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_auth_page_renders_csrf_token():
+    client = Client(enforce_csrf_checks=True)
+    response = client.get("/auth/login/")
+    assert response.status_code == 200
+    assert b'name="csrfmiddlewaretoken"' in response.content
+    assert "csrftoken" in client.cookies
