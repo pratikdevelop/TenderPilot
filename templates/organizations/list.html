@@ -25,7 +25,7 @@
           <div>
             <h2><a href="{% url 'workspace_detail' organization.pk %}">{{ organization.name }}</a></h2>
             {% if organization.legal_name %}<p class="muted">{{ organization.legal_name }}</p>{% endif %}
-            <p class="muted">{{ organization.get_registered_state|default:organization.registered_city }}</p>
+            <p class="muted">{% if organization.registered_city %}{{ organization.registered_city }}{% endif %}{% if organization.registered_city and organization.registered_state %}, {% endif %}{% if organization.registered_state %}{{ organization.registered_state }}{% endif %}</p>
           </div>
           <span class="role-pill">{{ organization.current_role }}</span>
           <a href="{% url 'workspace_detail' organization.pk %}">Open workspace →</a>
