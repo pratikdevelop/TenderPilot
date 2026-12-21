@@ -25,4 +25,4 @@ class ComplianceItem(models.Model):
         ordering = ["status", "id"]
 
     def __str__(self):
-        return "Bid {} — {}".format(self.bid_id, self.requirement_id)
+        return f"Bid {self.bid_id} — {self.requirement_id}"
