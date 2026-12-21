@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}{{ organization.name }} · TenderPilot{% endblock %}
+{% block content %}
+<section>
+  <p class="muted"><a href="{% url 'workspace_list' %}">← All workspaces</a></p>
+  <div class="section-heading">
+    <div>
+      <h1>{{ organization.name }}</h1>
+      <p class="muted">
+        {% if organization.legal_name %}{{ organization.legal_name }} · {% endif %}
+        Your role: {{ role|title }}
+      </p>
+    </div>
+    <span class="role-pill">{{ role|title }}</span>
+  </div>
+
+  <div class="dashboard-grid">
+    <article class="tile">
+      <h2>Organization profile</h2>
+      <dl class="details">
+        <dt>Legal name</dt><dd>{{ organization.legal_name|default:"—" }}</dd>
+        <dt>GSTIN</dt><dd>{{ organization.gstin|default:"—" }}</dd>
+        <dt>PAN</dt><dd>{{ organization.pan|default:"—" }}</dd>
+        <dt>Registered location</dt>
+        <dd>{% if organization.registered_city %}{{ organization.registered_city }}, {% endif %}{{ organization.registered_state|default:"—" }}</dd>
+        <dt>Website</dt><dd>{% if organization.website %}<a href="{{ organization.website }}" target="_blank" rel="noopener noreferrer">{{ organization.website }}</a>{% else %}—{% endif %}</dd>
+      </dl>
+    </article>
+    <article class="tile">
+      <h2>Workspace overview</h2>
+      <p class="muted">{{ memberships|length }} team member{{ memberships|length|pluralize }} currently have access.</p>
+      <p class="muted">The owner controls workspace administration. Admins can invite members and viewers and manage non-admin members.</p>
+    </article>
+  </div>
+
+  <section class="tile section-card">
+    <h2>Team members</h2>
+    <div class="member-list">
+      {% for member in memberships %}
+        <div class="member-row">
+          <div class="member-ident">
+            <strong>{{ member.user.get_full_name|default:member.user.email|default:member.user.username }}</strong>
+            <span class="muted">{{ member.user.email|default:member.user.username }}</span>
+          </div>
+          <span class="role-pill">{{ member.get_role_display }}</span>
+          {% if can_manage and member.role != "owner" %}
+            {% if role == "owner" or member.role != "admin" %}
+              {% if member.user_id != request.user.id %}
+                <form method="post" action="{% url 'workspace_change_member_role' organization.pk member.pk %}" class="member-actions">
+                  {% csrf_token %}
+                  <select name="role" aria-label="Role for {{ member.user.email }}">
+                    <option value="admin" {% if member.role == "admin" %}selected{% endif %} {% if role != "owner" %}disabled{% endif %}>Admin</option>
+                    <option value="member" {% if member.role == "member" %}selected{% endif %}>Member</option>
+                    <option value="viewer" {% if member.role == "viewer" %}selected{% endif %}>Viewer</option>
+                  </select>
+                  <button type="submit" class="button-secondary">Update role</button>
+                </form>
+                <form method="post" action="{% url 'workspace_remove_member' organization.pk member.pk %}" class="inline" onsubmit="return confirm('Remove this person from the workspace?');">
+                  {% csrf_token %}
+                  <button type="submit" class="button-danger">Remove</button>
+                </form>
+              {% endif %}
+            {% else %}
+              <span class="muted">Owner-managed</span>
+            {% endif %}
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="muted">No members found.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if can_manage %}
+    <div class="dashboard-grid section-card">
+      <section class="tile">
+        <h2>Invite a teammate</h2>
+        <p class="muted">Invitations expire after 7 days and can only be accepted by an account using the invited email address.</p>
+        <form method="post" action="{% url 'workspace_invite' organization.pk %}">
+          {% csrf_token %}
+          {{ invitation_form.as_p }}
+          <button type="submit">Create invitation link</button>
+        </form>
+        {% if invitation_url %}
+          <div class="invite-link-box">
+            <label for="workspace-invitation-link">One-time invitation link</label>
+            <input id="workspace-invitation-link" type="text" value="{{ invitation_url }}" readonly>
+            <button type="button" class="button-secondary" data-copy-invitation>Copy link</button>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="tile">
+        <h2>Pending invitations</h2>
+        {% for invitation in invitations %}
+          <div class="invitation-row">
+            <div>
+              <strong>{{ invitation.email }}</strong>
+              <span class="muted">{{ invitation.get_role_display }} · expires {{ invitation.expires_at|date:"M j, Y H:i" }}</span>
+            </div>
+            {% if role == "owner" or invitation.role != "admin" %}
+              <form method="post" action="{% url 'workspace_cancel_invitation' organization.pk invitation.pk %}" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="button-danger">Cancel</button>
+              </form>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="muted">No pending invitations.</p>
+        {% endfor %}
+      </section>
+    </div>
+  {% endif %}
+</section>
+
+{% if invitation_url %}
+<script>
+  document.querySelector("[data-copy-invitation]")?.addEventListener("click", async () => {
+    const field = document.getElementById("workspace-invitation-link");
+    try {
+      await navigator.clipboard.writeText(field.value);
+      document.querySelector("[data-copy-invitation]").textContent = "Copied";
+    } catch (error) {
+      field.focus();
+      field.select();
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}
