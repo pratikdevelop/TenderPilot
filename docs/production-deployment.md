@@ -16,7 +16,7 @@ Required environment values:
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT=5432`
 - `POSTGRES_SSLMODE=require`
 - `GROQ_API_KEY` and `GROQ_MODEL` when AI features are enabled
-- `REDIS_PASSWORD`
+- `REDIS_URL`: Redis Cloud connection URL (or another managed Redis service)
 
 Inject secrets through the hosting platform's secret manager. Never commit `.env`. Use a strong unique database password and rotate it if exposed.
 
@@ -30,12 +30,11 @@ Groq free API limits depend on the account and model. Add bounded retries, rate-
 
 ## 3. Deploy with Compose
 
-The Compose file no longer starts a local PostgreSQL container; it connects to Supabase using the `POSTGRES_*` values in `.env`. It runs Redis locally for the sample stack.
+The Compose file connects to Supabase using the `POSTGRES_*` values in `.env` and Redis Cloud using `REDIS_URL`; it does not run local PostgreSQL or Redis containers. The free Redis Cloud tier has no TLS and is not suitable for confidential production workloads. Use a TLS-enabled managed Redis plan/service for production and configure `rediss://`.
 
 ```bash
 docker compose config
 docker compose build --pull
-docker compose up -d redis
 docker compose run --rm migrate
 docker compose up -d web worker
 docker compose ps

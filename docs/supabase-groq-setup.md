@@ -93,23 +93,35 @@ print(reply)
 
 The model ID is configurable because hosted model availability and rate limits can change. Check the current model list and your account's limits in the Groq console.
 
-## 6. Run Redis locally
+## 6. Configure Redis Cloud
 
-Install Docker Engine and the Compose plugin if they are not already installed. Set a URL-safe value for `REDIS_PASSWORD` in `.env`, and use the same password in the host-side `REDIS_URL`:
+1. In the Redis Cloud database list, select **Connect** for your database.
+2. Copy the exact public endpoint host and port from the connection wizard.
+3. Find the default user's password in the database Configuration/Security section. Do not share it in chat or commit it.
+4. Add this URL to `.env`:
 
 ```dotenv
-REDIS_PASSWORD=your-local-url-safe-password
-REDIS_URL=redis://:your-local-url-safe-password@127.0.0.1:6379/0
+REDIS_URL=redis://default:URL_ENCODED_PASSWORD@YOUR_REDIS_CLOUD_HOST:YOUR_REDIS_CLOUD_PORT/0
 ```
 
-Start Redis:
+Use the exact host and port shown by Redis Cloud; do not assume port 6379. Redis URLs use the `redis://username:password@host:port/db` form. If the password contains reserved URL characters such as `@`, `:`, `/`, `#`, or `%`, percent-encode the password before inserting it in the URL.
+
+**Free-tier TLS warning:** the Redis Cloud Free 30 MB Essentials plan does not support TLS. Use `redis://`, not `rediss://`, for this plan. Treat it as a learning/demo cache and do not send confidential tender content or sensitive task arguments through it. Paid Essentials supports TLS; configure `rediss://` and the required certificate verification when using a TLS-enabled database.
+
+Django and Celery already read the same `REDIS_URL` for the task broker and result backend. Docker Compose passes this URL to the web, migration, and worker containers; it does not start a local Redis server.
+
+Test the connection from the active Python 3.12 environment:
 
 ```bash
-docker compose up -d redis
-docker compose ps
+python manage.py shell -c "from django.conf import settings; import redis; r = redis.from_url(settings.REDIS_URL, socket_connect_timeout=5, socket_timeout=5); print('Redis PING:', r.ping())"
 ```
 
-The Redis port is bound to localhost only. Django running directly on your laptop uses `127.0.0.1:6379`. Containerized Django services use the internal Redis hostname.
+Expected output is `Redis PING: True`. Then start the Django development server and, in a second terminal, a Celery worker:
+
+```bash
+python manage.py runserver
+celery -A config worker --loglevel=INFO
+```
 
 ## Free-tier limitations
 

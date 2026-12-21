@@ -1,25 +1,8 @@
 name: tenderpilot
 
-# PostgreSQL is hosted by Supabase. This Compose file runs Redis and the
-# Django services; POSTGRES_* values are read from the local .env file.
+# PostgreSQL is hosted by Supabase. Redis is hosted by Redis Cloud.
+# Both connection URLs are supplied through the local .env file.
 services:
-  redis:
-    image: redis:7.4-alpine
-    restart: unless-stopped
-    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
-    environment:
-      REDIS_PASSWORD: \${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
-    volumes:
-      - redis_data:/data
-    ports:
-      - "127.0.0.1:6379:6379"
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    networks: [backend]
-
   migrate:
     build: .
     image: tenderpilot:local
@@ -27,10 +10,8 @@ services:
     env_file: .env
     environment:
       DB_ENGINE: postgresql
-      REDIS_URL: redis://:\${REDIS_PASSWORD}@redis:6379/0
+      REDIS_URL: \${REDIS_URL:?Set REDIS_URL in .env}
     command: ["python", "manage.py", "migrate", "--noinput"]
-    depends_on:
-      redis: {condition: service_healthy}
     networks: [backend]
 
   web:
@@ -40,13 +21,12 @@ services:
     env_file: .env
     environment:
       DB_ENGINE: postgresql
-      REDIS_URL: redis://:\${REDIS_PASSWORD}@redis:6379/0
+      REDIS_URL: \${REDIS_URL:?Set REDIS_URL in .env}
     command: ["sh", "-c", "python manage.py collectstatic --noinput && exec gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=$\${WEB_CONCURRENCY:-2} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
     volumes:
       - media_data:/app/media
     depends_on:
       migrate: {condition: service_completed_successfully}
-      redis: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/', timeout=3)"]
       interval: 30s
@@ -63,17 +43,15 @@ services:
     env_file: .env
     environment:
       DB_ENGINE: postgresql
-      REDIS_URL: redis://:\${REDIS_PASSWORD}@redis:6379/0
+      REDIS_URL: \${REDIS_URL:?Set REDIS_URL in .env}
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
     volumes:
       - media_data:/app/media
     depends_on:
       migrate: {condition: service_completed_successfully}
-      redis: {condition: service_healthy}
     networks: [backend]
 
 volumes:
-  redis_data:
   media_data:
 
 networks:
