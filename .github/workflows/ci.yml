@@ -100,3 +100,26 @@ jobs:
             git commit -m "chore: commit resolved lockfile and initial migrations"
             git push
           fi
+
+  legacy-python38:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install isolated Python 3.8
+        run: uv python install 3.8
+      - name: Resolve and sync Python 3.8 fallback dependencies
+        run: |
+          uv lock
+          uv sync --python 3.8 --all-groups --extra ai
+      - name: Check Python 3.8 compatibility
+        env:
+          DJANGO_SECRET_KEY: legacy-test-secret
+          DJANGO_DEBUG: "true"
+        run: |
+          uv run --python 3.8 python manage.py check
+          uv run --python 3.8 python manage.py makemigrations --noinput
+          uv run --python 3.8 pytest
