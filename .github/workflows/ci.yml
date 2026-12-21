@@ -44,7 +44,7 @@ jobs:
           uv sync --all-groups --extra ai
       - name: Django production checks
         env:
-          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment
+          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789
           DJANGO_DEBUG: "false"
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
           DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
@@ -62,6 +62,18 @@ jobs:
         run: |
           uv run python manage.py makemigrations --noinput
           uv run python manage.py makemigrations --check --dry-run
+      - name: Apply migrations to PostgreSQL
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: localhost
+          DB_ENGINE: postgresql
+          POSTGRES_DB: tenderpilot_ci
+          POSTGRES_USER: tenderpilot
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_SSLMODE: disable
+        run: uv run python manage.py migrate --noinput
       - name: Test
         env:
           DJANGO_SECRET_KEY: ci-test-secret
