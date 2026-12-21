@@ -60,6 +60,7 @@ jobs:
         env:
           DJANGO_SECRET_KEY: ci-test-secret
           DJANGO_DEBUG: "true"
+          DJANGO_SETTINGS_MODULE: config.settings
         run: |
           uv run python -c "import django; django.setup(); from django.apps import apps; print({c.label: [m.__name__ for m in c.get_models()] for c in apps.get_app_configs() if c.name.startswith('apps.')})"
       - name: Generate and verify database migrations
