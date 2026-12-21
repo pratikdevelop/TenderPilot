@@ -1,11 +1,13 @@
+# Initial migration for the Supabase Auth identity bridge.
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+    initial = True
+
     dependencies = [
-        ("organizations", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -24,6 +26,7 @@ class Migration(migrations.Migration):
                 ),
                 ("supabase_user_id", models.UUIDField(unique=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
                 (
                     "user",
                     models.OneToOneField(
@@ -33,6 +36,9 @@ class Migration(migrations.Migration):
                     ),
                 ),
             ],
-            options={"ordering": ["-created_at"]},
+            options={
+                "verbose_name": "Supabase identity",
+                "verbose_name_plural": "Supabase identities",
+            },
         ),
     ]
