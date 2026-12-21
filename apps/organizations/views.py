@@ -59,8 +59,11 @@ def _can_manage(role):
 
 
 def _workspace_list_context(request, form=None):
+    organizations = list(_visible_organizations(request.user))
+    for organization in organizations:
+        organization.current_role = _role_for(organization, request.user)
     return {
-        "organizations": _visible_organizations(request.user),
+        "organizations": organizations,
         "form": form or OrganizationForm(),
     }
 
