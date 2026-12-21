@@ -82,4 +82,4 @@ class TenderRequirement(models.Model):
         ordering = ["category", "id"]
 
     def __str__(self):
-        return "{}: {}".format(self.tender_id, self.description[:80])
+        return f"{self.tender_id}: {self.description[:80]}"
