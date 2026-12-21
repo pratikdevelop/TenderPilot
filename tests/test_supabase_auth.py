@@ -101,15 +101,16 @@ def test_unverified_email_is_rejected(settings, verified_supabase_user):
 
 
 @pytest.mark.django_db
-def test_privileged_local_user_requires_manual_identity_link(
+def test_privileged_local_user_is_not_auto_linked_by_email(
     settings, verified_supabase_user
 ):
     User = get_user_model()
-    User.objects.create_superuser(
+    admin = User.objects.create_superuser(
         username="admin",
         email="tenderpilot.user@example.com",
         password="admin-local-password",
     )
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
     with patch(
         "apps.core.auth_views.fetch_supabase_user",
         return_value=verified_supabase_user,
@@ -120,8 +121,19 @@ def test_privileged_local_user_requires_manual_identity_link(
             content_type="application/json",
         )
 
-    assert response.status_code == 409
-    assert SupabaseIdentity.objects.count() == 0
+    assert response.status_code == 200
+    identity = SupabaseIdentity.objects.get(
+        supabase_user_id=uuid.UUID(verified_supabase_user["id"])
+    )
+    assert identity.user_id != admin.pk
+    assert admin.is_staff and admin.is_superuser
+    assert admin.has_usable_password()
+    new_user = identity.user
+    assert not new_user.is_staff and not new_user.is_superuser
+    assert not new_user.has_usable_password()
+    assert get_user_model().objects.filter(
+        email="tenderpilot.user@example.com"
+    ).count() == 2
 
 
 @pytest.mark.django_db
