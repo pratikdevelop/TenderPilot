@@ -16,6 +16,20 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: tenderpilot_ci
+          POSTGRES_USER: tenderpilot
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tenderpilot -d tenderpilot_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Install uv
@@ -24,20 +38,26 @@ jobs:
           enable-cache: true
       - name: Set up project Python
         run: uv python install 3.12
-      - name: Resolve and sync locked dependencies
+      - name: Resolve and sync dependencies
         run: |
           uv lock
           uv sync --all-groups --extra ai
-      - name: Django deployment checks
+      - name: Django production checks
         env:
           DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment
           DJANGO_DEBUG: "false"
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
-          DB_ENGINE: sqlite
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
+          DB_ENGINE: postgresql
+          POSTGRES_DB: tenderpilot_ci
+          POSTGRES_USER: tenderpilot
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_SSLMODE: disable
         run: uv run python manage.py check --deploy
       - name: Generate and verify database migrations
         env:
-          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment
+          DJANGO_SECRET_KEY: ci-test-secret
           DJANGO_DEBUG: "true"
         run: |
           uv run python manage.py makemigrations --noinput
