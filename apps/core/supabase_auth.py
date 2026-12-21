@@ -111,7 +111,7 @@ def get_or_create_django_user(user_data):
                 user = identity.user
                 if not user.is_active:
                     raise IdentityConflict("This TenderPilot account is inactive.")
-                    if user.email != email:
+                if user.email != email:
                     user.email = email
                     user.save(update_fields=["email"])
                 return user
