@@ -48,6 +48,7 @@ jobs:
           DJANGO_DEBUG: "false"
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
           DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
+          DJANGO_HSTS_PRELOAD: "true"
           DB_ENGINE: postgresql
           POSTGRES_DB: tenderpilot_ci
           POSTGRES_USER: tenderpilot
@@ -55,6 +56,12 @@ jobs:
           POSTGRES_HOST: 127.0.0.1
           POSTGRES_SSLMODE: disable
         run: uv run python manage.py check --deploy
+      - name: Inspect registered domain models
+        env:
+          DJANGO_SECRET_KEY: ci-test-secret
+          DJANGO_DEBUG: "true"
+        run: |
+          uv run python -c "import django; django.setup(); from django.apps import apps; print({c.label: [m.__name__ for m in c.get_models()] for c in apps.get_app_configs() if c.name.startswith('apps.')})"
       - name: Generate and verify database migrations
         env:
           DJANGO_SECRET_KEY: ci-test-secret
