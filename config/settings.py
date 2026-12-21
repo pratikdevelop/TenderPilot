@@ -34,11 +34,11 @@ INSTALLED_APPS = [
     "rest_framework",
     "django_filters",
     "drf_spectacular",
-    "apps.core",
-    "apps.organizations",
-    "apps.tenders",
-    "apps.compliance",
-    "apps.bids",
+    "apps.core.apps.CoreConfig",
+    "apps.organizations.apps.OrganizationsConfig",
+    "apps.tenders.apps.TendersConfig",
+    "apps.compliance.apps.ComplianceConfig",
+    "apps.bids.apps.BidsConfig",
 ]
 
 MIDDLEWARE = [
