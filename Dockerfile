@@ -16,7 +16,7 @@ RUN groupadd --system --gid 10001 tenderpilot \
     && useradd --system --uid 10001 --gid tenderpilot --home-dir /app tenderpilot
 
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-install-project --extra ai
 
 COPY --chown=tenderpilot:tenderpilot . .
 RUN mkdir -p /app/staticfiles /app/media \
