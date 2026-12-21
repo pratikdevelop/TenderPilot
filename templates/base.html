@@ -30,7 +30,34 @@
     [data-auth-message][hidden] { display: none; }
     .warning { background: #fff7e6; color: #7a4f00; padding: .8rem; border-radius: 8px; margin-top: 1rem; }
     .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 1rem; margin-top: 1.5rem; }
-    .tile { background: white; border: 1px solid #e3e8ef; padding: 1.2rem; border-radius: 12px; }
+    .tile { background: white; border: 1px solid #e3e8ef; padding: 1.2rem; border-radius: 12px; min-width: 0; }
+    .section-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+    .workspace-layout { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.4fr); gap: 1rem; margin-top: 1.5rem; align-items: start; }
+    .workspace-list { display: grid; gap: 1rem; }
+    .workspace-card { display: grid; gap: .7rem; }
+    .workspace-card h2 { margin: 0; }
+    .workspace-card p { margin: .3rem 0; }
+    .role-pill { display: inline-block; border-radius: 99px; background: #edf3f8; color: #38536d; padding: .25rem .65rem; font-size: .78rem; font-weight: 700; }
+    .section-card { margin-top: 1rem; }
+    .member-list, .invitation-row { display: grid; gap: .75rem; }
+    .member-row, .invitation-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; border-top: 1px solid #edf0f4; padding-top: .75rem; flex-wrap: wrap; }
+    .member-ident { display: grid; min-width: 180px; }
+    .member-ident .muted, .invitation-row .muted { font-size: .85rem; }
+    .member-actions { display: flex; align-items: center; gap: .4rem; }
+    select { padding: .55rem .6rem; border: 1px solid #cbd5e1; border-radius: 8px; background: white; font: inherit; }
+    .button-secondary, .button-danger { padding: .55rem .7rem; font-size: .85rem; }
+    .button-secondary { background: #edf2f7; color: #26384a; }
+    .button-danger { background: #fff0ef; color: #9a3127; }
+    .details { display: grid; grid-template-columns: minmax(100px, .65fr) 1.5fr; gap: .5rem .8rem; }
+    .details dt { color: #627184; }
+    .details dd { margin: 0; overflow-wrap: anywhere; }
+    .invite-link-box { margin-top: 1rem; padding: .8rem; border-radius: 10px; background: #f4f7fa; }
+    .invite-link-box input { margin-bottom: .6rem; }
+    .messages { display: grid; gap: .5rem; margin-bottom: 1rem; }
+    .notice { margin: 0; padding: .8rem 1rem; border-radius: 9px; background: #eef4fa; color: #24405b; }
+    .notice.success { background: #edf8f0; color: #215c35; }
+    .notice.error { background: #fff0ef; color: #8a2f27; }
+    .notice.warning { background: #fff7e6; color: #7a4f00; }
     footer { text-align: center; padding: 2rem 1rem; color: #748296; font-size: .85rem; }
     form.inline { display: inline; }
     form.inline button { padding: .45rem .7rem; font-size: .9rem; background: #edf2f7; color: #26384a; }
@@ -42,6 +69,7 @@
   <a class="brand" href="/">TenderPilot</a>
   <nav>
     {% if request.user.is_authenticated %}
+      <a href="{% url 'workspace_list' %}">Workspaces</a>
       <span class="muted">{{ request.user.email }}</span>
       <form class="inline" data-auth-logout>{% csrf_token %}<button type="submit">Sign out</button></form>
     {% else %}
@@ -50,7 +78,14 @@
     {% endif %}
   </nav>
 </header>
-<main>{% block content %}{% endblock %}</main>
+<main>
+  {% if messages %}
+    <div class="messages">
+      {% for message in messages %}<p class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+    </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
 <footer>TenderPilot · AI-assisted tender intelligence and bid management</footer>
 {% if supabase_auth_configured %}
 <script>
