@@ -4,59 +4,50 @@ AI-assisted tender intelligence and bid management for Indian businesses.
 
 ## Runtime and local development
 
-TenderPilot uses **Python 3.12 managed by uv**. Your system Python 3.8 is not changed. The repository does not pin uv to a specific minor release; current uv releases such as 0.13.9 are allowed.
+TenderPilot uses **Python 3.12 managed by uv**. Your system Python 3.8 is not changed.
 
 ### Linux / macOS
 
-From the repository root, on the `deployment` branch:
+From the repository root, on the \`deployment\` branch:
 
-```bash
-# Install managed Python (you have already done this if it says 3.12.16 installed)
+\`\`\`bash
 uv python install 3.12
-
-# Create the project virtual environment explicitly
 uv venv --python 3.12 .venv
-
-# Activate it
 source .venv/bin/activate
-
-# Install project, development, and optional AI dependencies into .venv
 uv sync --active --all-groups --extra ai
-
-# Create your local environment file
-cp .env.example .env
-
-# Initialize the database and start Django
-uv run --active python manage.py migrate
-uv run --active python manage.py runserver
-```
+\`\`\`
 
 ### Windows PowerShell
 
-```powershell
+\`\`\`powershell
 uv python install 3.12
 uv venv --python 3.12 .venv
-.\.venv\Scripts\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 uv sync --active --all-groups --extra ai
-Copy-Item .env.example .env
-uv run --active python manage.py migrate
-uv run --active python manage.py runserver
-```
+\`\`\`
 
-You can also run `uv sync --all-groups --extra ai` without manually creating the environment; uv automatically creates `.venv` using `.python-version`. The explicit steps above are provided because some developers prefer to create and activate the virtual environment first.
+## Supabase PostgreSQL + Groq
 
-### Python 3.8 fallback
+TenderPilot can use Supabase-hosted PostgreSQL instead of running a local PostgreSQL server. See [Supabase + Groq setup](docs/supabase-groq-setup.md).
 
-Python 3.8 fallback pins and their end-of-life/security caveats are documented in `compat/README.md`. This mode is for compatibility testing only; do not deploy Python 3.8.
+- Supabase connection: use the **Session pooler** connection values from Dashboard -> Connect. Set SSL mode to \`require\`.
+- AI provider: Groq's official Python SDK. Configure \`GROQ_API_KEY\` and \`GROQ_MODEL\` in \`.env\`.
+- Redis: run locally with \`docker compose up -d redis\` while developing on the host, or use the Compose Redis service for the containerized stack.
+
+Keep SQLite as the default in \`.env\` until your Supabase credentials are filled in. Never commit \`.env\` or API keys.
+
+## Python 3.8 fallback
+
+Python 3.8 fallback pins and their end-of-life/security caveats are documented in \`compat/README.md\`. The current Groq SDK requires Python 3.10+, so the \`ai\` extra is intentionally unavailable in the Python 3.8 compatibility profile. Use Python 3.12 for AI development and deployment.
 
 ## Production baseline
 
-The `deployment` branch includes a non-root Docker image, PostgreSQL/pgvector, password-protected Redis, one-shot migration service, persistent media volume, liveness/readiness checks, secure Django settings, CI, and a production runbook.
-
-See [Production deployment runbook](docs/production-deployment.md).
+The \`deployment\` branch includes Django production settings, PostgreSQL support, password-protected Redis, a migration service, persistent media storage, health endpoints, CI and deployment documentation.
 
 ## Scope and security status
 
-The current code provides organization, tender, document metadata, bid and compliance domain models, Django admin, and operational health endpoints. It is a hardened deployable foundation, **not yet a complete production SaaS**: tenant isolation, customer-facing CRUD workflows, secure private file delivery, malware scanning, tender-source ingestion, AI extraction, audit logging, and billing remain to be implemented and reviewed.
+The current code provides organization, tender, document metadata, bid and compliance domain models, Django admin, operational health endpoints and a reusable Groq client wrapper. It is a deployable foundation, **not yet a complete production SaaS**: tenant isolation, customer-facing CRUD workflows, secure private file delivery, malware scanning, tender-source ingestion, AI extraction, audit logging and billing remain to be implemented and reviewed.
+
+The Supabase Free plan is suitable for development and a portfolio demo, not a production availability guarantee. Do not store confidential bid documents until authorization, private storage, malware scanning, backups and tenant isolation are implemented and reviewed.
 
 AI output must remain advisory. Humans must verify source clauses, eligibility decisions and all bid declarations. Do not automate legally binding bid submission.

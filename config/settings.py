@@ -83,7 +83,7 @@ if DB_ENGINE == "postgresql":
         "PORT": config("POSTGRES_PORT", default="5432"),
         "CONN_MAX_AGE": config("DB_CONN_MAX_AGE", default=60, cast=int),
         "CONN_HEALTH_CHECKS": True,
-        "OPTIONS": {"sslmode": config("POSTGRES_SSLMODE", default="prefer" if DEBUG else "require")},
+        "OPTIONS": {"sslmode": config("POSTGRES_SSLMODE", default="require")},
     }}
 elif DB_ENGINE == "sqlite" and DEBUG:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
@@ -130,6 +130,10 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+# AI provider: Groq only. The API key is optional until AI features are invoked.
+GROQ_API_KEY = config("GROQ_API_KEY", default="")
+GROQ_MODEL = config("GROQ_MODEL", default="openai/gpt-oss-20b")
 
 REDIS_URL = config("REDIS_URL", default="redis://127.0.0.1:6379/0")
 CELERY_BROKER_URL = REDIS_URL

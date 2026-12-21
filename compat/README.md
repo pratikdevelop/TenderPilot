@@ -1,12 +1,12 @@
 # Python 3.8 compatibility profile (legacy only)
 
-The main `pyproject.toml` supports Python >=3.8 and uses PEP 508 environment markers to select compatible package lines. Run the profile with:
+The main \`pyproject.toml\` supports Python >=3.8 and uses PEP 508 environment markers to select compatible package lines. Run the profile with:
 
-```bash
+\`\`\`bash
 uv python install 3.8
 uv sync --python 3.8 --all-groups
 uv run --python 3.8 python manage.py check
-```
+\`\`\`
 
 ## Important security warning
 
@@ -24,5 +24,6 @@ Python 3.8 is end-of-life. Django 4.2.30 is the latest patch shown for that line
 | pgvector | 0.5.1 | 0.3.6 | Current pgvector package requires Python 3.10+. |
 | pypdf | 7.4.2 | 5.9.0 | Current pypdf requires Python 3.10+. |
 | django-cors-headers | 4.9.0 | Not installed | Current release requires Python 3.9+; use same-origin requests for the legacy profile. |
+| Groq SDK | 1.7.0 | Not installed | Current official SDK requires Python 3.10+; AI integration is supported on the project's Python 3.12 runtime. |
 
-The exact markers and pins live in `pyproject.toml`; `uv.lock` captures the resolved transitive graph. If a later patch is published for one of the legacy lines, review its `Requires-Python`, Django compatibility, and security status before updating it.
+The exact markers and pins live in \`pyproject.toml\`; \`uv.lock\` captures the resolved transitive graph. If a later patch is published for one of the legacy lines, review its \`Requires-Python\`, Django compatibility, and security status before updating it.
