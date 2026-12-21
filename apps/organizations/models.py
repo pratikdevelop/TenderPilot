@@ -45,4 +45,4 @@ class CompanyDocument(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return "{} — {}".format(self.organization.name, self.get_document_type_display())
+        return f"{self.organization.name} — {self.get_document_type_display()}"
