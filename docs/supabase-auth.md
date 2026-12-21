@@ -60,12 +60,11 @@ Supabase users are mirrored to Django User and mapped through SupabaseIdentity. 
 
 When a verified Supabase user signs in:
 
-- If a SupabaseIdentity already exists, Django uses its linked User.
-- If exactly one non-privileged Django User has the same email, Django links the Supabase UUID to that existing row.
-- Otherwise Django provisions a new User with an unusable password.
-- Duplicate email matches, inactive accounts and unlinked staff/superuser accounts are not automatically linked. An administrator must link privileged accounts deliberately in Django Admin.
+- If a SupabaseIdentity already exists, Django uses that exact linked User.
+- If no mapping exists, Django provisions a new User with an unusable password, even when an older Django account has the same email address.
+- A matching email is not treated as proof of account ownership. Existing users, including staff and superusers, are never automatically linked by email.
 
-No existing User row is replaced and no Organization.owner or Bid.created_by foreign key is rewritten.
+No existing User row is replaced and no Organization.owner or Bid.created_by foreign key is rewritten. Linking a legacy account should be implemented as a separate, explicit flow that requires the user to authenticate to both the existing Django account and the Supabase account.
 
 ## 5. Authentication routes
 

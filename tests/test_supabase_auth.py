@@ -48,15 +48,18 @@ def test_verified_supabase_user_creates_local_user_and_session(
 
 
 @pytest.mark.django_db
-def test_existing_user_is_linked_without_replacing_user_or_foreign_keys(
+def test_existing_user_is_not_auto_linked_by_email_and_foreign_keys_remain(
     settings, verified_supabase_user
 ):
+    from apps.organizations.models import Organization
+
     User = get_user_model()
     existing = User.objects.create_user(
         username="legacy-user",
         email="tenderpilot.user@example.com",
         password="legacy-local-password",
     )
+    organization = Organization.objects.create(name="Legacy workspace", owner=existing)
     settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
     with patch(
         "apps.core.auth_views.fetch_supabase_user",
@@ -72,10 +75,11 @@ def test_existing_user_is_linked_without_replacing_user_or_foreign_keys(
     identity = SupabaseIdentity.objects.get(
         supabase_user_id=uuid.UUID(verified_supabase_user["id"])
     )
-    assert identity.user_id == existing.pk
-    assert User.objects.filter(email="tenderpilot.user@example.com").count() == 1
+    assert identity.user_id != existing.pk
+    assert User.objects.filter(email="tenderpilot.user@example.com").count() == 2
     assert existing.has_usable_password()
-
+    organization.refresh_from_db()
+    assert organization.owner_id == existing.pk
 
 @pytest.mark.django_db
 def test_unverified_email_is_rejected(settings, verified_supabase_user):

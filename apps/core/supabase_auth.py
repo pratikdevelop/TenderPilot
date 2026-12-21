@@ -111,46 +111,23 @@ def get_or_create_django_user(user_data):
                 user = identity.user
                 if not user.is_active:
                     raise IdentityConflict("This TenderPilot account is inactive.")
-                other_user = (
-                    User._default_manager.filter(email__iexact=email)
-                    .exclude(pk=user.pk)
-                    .exists()
-                )
-                if other_user:
-                    raise IdentityConflict(
-                        "This email is already linked to another TenderPilot account."
-                    )
-                if user.email != email:
+                    if user.email != email:
                     user.email = email
                     user.save(update_fields=["email"])
                 return user
 
-            matches = list(
-                User._default_manager.filter(email__iexact=email).order_by("pk")[:2]
+            # A matching email is not proof that this Supabase identity owns
+            # an existing TenderPilot account. Provision a separate Django user;
+            # linking legacy accounts requires a dedicated, dual-auth flow.
+            first_name, last_name = _display_name_parts(user_data)
+            user = User._default_manager.create_user(
+                username="supabase_" + supabase_user_id.hex,
+                email=email,
+                first_name=first_name,
+                last_name=last_name,
             )
-            if len(matches) > 1:
-                raise IdentityConflict(
-                    "Multiple local accounts use this email. Ask an administrator to link the account."
-                )
-
-            if matches:
-                user = matches[0]
-                if user.is_staff or user.is_superuser:
-                    raise IdentityConflict(
-                        "Privileged local accounts must be linked manually by an administrator."
-                    )
-                if not user.is_active:
-                    raise IdentityConflict("This TenderPilot account is inactive.")
-            else:
-                first_name, last_name = _display_name_parts(user_data)
-                user = User._default_manager.create_user(
-                    username="supabase_" + supabase_user_id.hex,
-                    email=email,
-                    first_name=first_name,
-                    last_name=last_name,
-                )
-                user.set_unusable_password()
-                user.save(update_fields=["password"])
+            user.set_unusable_password()
+            user.save(update_fields=["password"])
 
             SupabaseIdentity.objects.create(
                 user=user,
