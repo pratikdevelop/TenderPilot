@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Workspaces · TenderPilot{% endblock %}
+{% block content %}
+<section>
+  <div class="section-heading">
+    <div>
+      <h1>Your workspaces</h1>
+      <p class="muted">Create an organization workspace or open one you already belong to.</p>
+    </div>
+  </div>
+
+  <div class="workspace-layout">
+    <section class="tile">
+      <h2>Create a workspace</h2>
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Create workspace</button>
+      </form>
+    </section>
+
+    <section class="workspace-list">
+      {% for organization in organizations %}
+        <article class="tile workspace-card">
+          <div>
+            <h2><a href="{% url 'workspace_detail' organization.pk %}">{{ organization.name }}</a></h2>
+            {% if organization.legal_name %}<p class="muted">{{ organization.legal_name }}</p>{% endif %}
+            <p class="muted">{{ organization.get_registered_state|default:organization.registered_city }}</p>
+          </div>
+          <span class="role-pill">{{ organization.current_role }}</span>
+          <a href="{% url 'workspace_detail' organization.pk %}">Open workspace →</a>
+        </article>
+      {% empty %}
+        <article class="tile">
+          <h2>No workspaces yet</h2>
+          <p class="muted">Create your first workspace to manage your organization's tender activity and team access.</p>
+        </article>
+      {% endfor %}
+    </section>
+  </div>
+</section>
+{% endblock %}
