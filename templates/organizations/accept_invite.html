@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Accept workspace invitation · TenderPilot{% endblock %}
+{% block content %}
+<section class="panel">
+  {% if is_expired %}
+    <h1>Invitation expired</h1>
+    <p class="muted">This invitation is no longer valid. Ask a workspace owner or admin to create a new one.</p>
+  {% elif is_used %}
+    <h1>Invitation already used</h1>
+    <p class="muted">This invitation has already been accepted.</p>
+    <p><a href="{% url 'workspace_list' %}">Go to your workspaces</a></p>
+  {% else %}
+    <h1>Join {{ invitation.organization.name }}</h1>
+    <p class="muted">You have been invited as a {{ invitation.get_role_display|lower }}.</p>
+    <p>Invitation email: <strong>{{ invitation.email }}</strong></p>
+    <p>Signed in as: <strong>{{ request.user.email|default:request.user.username }}</strong></p>
+    {% if email_matches %}
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit">Accept invitation</button>
+      </form>
+    {% else %}
+      <p class="warning">This invitation must be accepted while signed in with the invited email address. Sign out and sign in with that account, then open the invitation link again.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
