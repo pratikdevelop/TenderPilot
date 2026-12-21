@@ -2,9 +2,9 @@
 
 AI-assisted tender intelligence and bid management for Indian businesses.
 
-This repository contains the Django starter application, managed by **uv**. The recommended path uses uv-managed Python 3.12, so a laptop's system Python 3.8 remains unchanged. A legacy Python 3.8 dependency profile is also documented for local compatibility testing only.
+## Runtime and local development
 
-## Quick start
+The supported development/production runtime is Python 3.12 managed by uv. Your system Python 3.8 is not changed.
 
 ```bash
 uv python install 3.12
@@ -24,14 +24,43 @@ uv run python manage.py migrate
 uv run python manage.py runserver
 ```
 
-See `compat/README.md` and `docs/dependency-matrix.md` for Python 3.8 fallback pins and support caveats.
+Python 3.8 fallback package markers and their end-of-life caveats are documented in `compat/README.md`. Do not deploy Python 3.8.
 
-## Project status
+## Production baseline
 
-Starter foundation only: organizations, company documents, tenders, requirements, bids, compliance items, admin, health endpoint, API schema/docs, Docker Compose for PostgreSQL/pgvector and Redis, and CI configuration.
+The `deployment` branch includes a non-root Docker image, PostgreSQL/pgvector, password-protected Redis, one-shot migration service, persistent media volume, liveness/readiness checks, secure Django settings, CI, and a production runbook.
 
-Tender-source ingestion, verified eligibility evaluation, AI extraction, document workflows and bid collaboration are planned follow-up phases. AI-generated text is always a draft; people must verify claims and approve submissions.
+See [Production deployment runbook](docs/production-deployment.md).
 
-## Safety and security
+## Run the stack locally with Docker Compose
 
-Never commit secrets or actual company/tender documents. Treat tender documents as untrusted input. Do not automate bid submission or make binding declarations on behalf of a company.
+Create a local `.env` with strong throwaway values and set at least:
+
+```dotenv
+DJANGO_SECRET_KEY=replace-with-a-long-random-local-secret
+DJANGO_DEBUG=false
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost
+POSTGRES_DB=tenderpilot
+POSTGRES_USER=tenderpilot
+POSTGRES_PASSWORD=replace-with-a-local-db-password
+POSTGRES_SSLMODE=disable
+REDIS_PASSWORD=replace-with-a-local-redis-password
+```
+
+Then run:
+
+```bash
+docker compose config
+docker compose up --build -d
+docker compose ps
+docker compose logs -f web worker
+```
+
+Put a TLS reverse proxy in front of the web service before any public exposure.
+
+## Scope and security status
+
+The current code provides organization, tender, document metadata, bid and compliance domain models, Django admin, and operational health endpoints. It is a hardened deployable foundation, **not yet a complete production SaaS**: tenant isolation, customer-facing CRUD workflows, secure private file delivery, malware scanning, tender-source ingestion, AI extraction, audit logging, and billing remain to be implemented and reviewed.
+
+AI output must remain advisory. Humans must verify source clauses, eligibility decisions and all bid declarations. Do not automate legally binding bid submission.
