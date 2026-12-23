@@ -82,6 +82,7 @@ jobs:
           POSTGRES_PASSWORD: ci-postgres-password
           POSTGRES_HOST: 127.0.0.1
           POSTGRES_SSLMODE: disable
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
           SUPABASE_URL: https://ci-project.supabase.co
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: uv run python manage.py migrate --noinput
