@@ -1,6 +1,6 @@
 # Organization workspaces
 
-The deployment branch provides an initial Django-backed organization workspace and team-access flow.
+The deployment branch provides a Django-backed organization workspace and team-access flow.
 
 ## Workspace ownership
 
@@ -25,12 +25,13 @@ The member and viewer roles are persisted and shown in the workspace interface. 
 - Owners can invite admins, members or viewers. Admins can invite members or viewers.
 - An invitation is valid for seven days and can be accepted only by a signed-in account whose email matches the invited address.
 - Invitation tokens are random, single-use values. Only a SHA-256 hash is stored in the database.
-- The invitation URL is displayed once after creation. Copy and share it with the invited person using a trusted channel.
-- This slice does not send invitation emails automatically. A future email-delivery integration can use the same invitation model and acceptance endpoint.
+- When SMTP is configured, TenderPilot emails the invitation link to the invited address. If email is not configured or delivery fails, the creator receives a warning and can copy the one-time link from the workspace page.
+- When an invitee opens an invitation link while signed out, the login/signup flow preserves the invitation destination. After authentication, the invitee returns to the invitation page, accepts it, and sees a joined-workspace confirmation.
+- SMTP is configured with EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, EMAIL_USE_TLS (or EMAIL_USE_SSL), and DEFAULT_FROM_EMAIL in the environment. See .env.example for the names; use credentials supplied by your email provider.
 
 ## Local setup
 
-After pulling the deployment branch, activate the project virtual environment and apply the migration:
+After pulling the deployment branch, activate the project virtual environment and apply migrations:
 
     python manage.py migrate
     python manage.py check
@@ -42,7 +43,7 @@ Open /workspaces/ after signing in. The dashboard also links to the workspace li
 
 - /workspaces/ — list and create workspaces
 - /workspaces/<workspace-id>/ — workspace profile and team
-- /workspaces/<workspace-id>/invite/ — create a team invitation (POST)
-- /workspaces/invitations/<token>/accept/ — accept a matching invitation (GET/POST)
+- /workspaces/<workspace-id>/invite/ — create and email a team invitation (POST)
+- /workspaces/invitations/<token>/accept/ — view and accept a matching invitation (GET/POST)
 
 All workspace routes require Django session authentication. Workspace detail access is restricted to the owner and recorded members.

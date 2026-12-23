@@ -15,6 +15,26 @@ const supabase = createClient(config.url, config.publishableKey, {
 });
 const authMessage = document.querySelector("[data-auth-message]");
 
+function getPostLoginRedirect() {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next) return "/dashboard/";
+
+  try {
+    const target = new URL(next, window.location.origin);
+    if (target.origin !== window.location.origin) return "/dashboard/";
+    return target.pathname + target.search + target.hash;
+  } catch {
+    return "/dashboard/";
+  }
+}
+
+function getAuthCallbackUrl() {
+  const callback = new URL("/auth/callback/", window.location.origin);
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next) callback.searchParams.set("next", next);
+  return callback.toString();
+}
+
 function showMessage(message, kind = "info") {
   if (!authMessage) return;
   authMessage.hidden = false;
@@ -75,7 +95,7 @@ if (loginForm) {
       if (error) throw error;
       if (!data.session?.access_token) throw new Error("Supabase did not return a sign-in session.");
       await establishDjangoSession(data.session.access_token);
-      window.location.assign("/dashboard/");
+      window.location.assign(getPostLoginRedirect());
     } catch (error) {
       showMessage(error.message || "Sign-in failed. Check your details and try again.", "error");
     } finally {
@@ -95,14 +115,14 @@ if (signupForm) {
         email: values.email,
         password: values.password,
         options: {
-          emailRedirectTo: window.location.origin + "/auth/callback/",
+          emailRedirectTo: getAuthCallbackUrl(),
           data: { full_name: values.full_name }
         }
       });
       if (error) throw error;
       if (data.session?.access_token) {
         await establishDjangoSession(data.session.access_token);
-        window.location.assign("/dashboard/");
+        window.location.assign(getPostLoginRedirect());
       } else {
         showMessage("Account request received. Check your email and confirm the address before signing in.");
       }
@@ -168,7 +188,7 @@ if (document.body.dataset.authPage === "callback") {
       throw new Error("The confirmation link is invalid or expired. Please request a new link.");
     }
     await establishDjangoSession(data.session.access_token);
-    window.location.replace("/dashboard/");
+    window.location.replace(getPostLoginRedirect());
   } catch (error) {
     showMessage(error.message || "Could not complete email confirmation.", "error");
   }
@@ -211,7 +231,9 @@ async function syncExistingBrowserSession() {
     if (error) throw error;
     if (!data.session?.access_token) return;
     await establishDjangoSession(data.session.access_token);
-    if (page === "login" || page === "signup") window.location.replace("/dashboard/");
+    if (page === "login" || page === "signup") {
+      window.location.replace(getPostLoginRedirect());
+    }
   } catch (error) {
     console.warn("Stored Supabase session could not be synced.", error);
   }

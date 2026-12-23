@@ -1,14 +1,18 @@
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
@@ -19,6 +23,8 @@ from .models import (
     OrganizationInvitation,
     OrganizationMembership,
 )
+
+logger = logging.getLogger(__name__)
 
 INVITATION_LIFETIME = timedelta(days=7)
 
@@ -114,6 +120,13 @@ def workspace_detail(request, pk):
     if request.session.get("workspace_invitation_organization_id") == organization.pk:
         invitation_url = request.session.pop("workspace_invitation_url", None)
         request.session.pop("workspace_invitation_organization_id", None)
+
+    joined_success = (
+        request.session.get("workspace_joined_organization_id") == organization.pk
+    )
+    if joined_success:
+        request.session.pop("workspace_joined_organization_id", None)
+
     context = {
         "organization": organization,
         "role": role,
@@ -128,6 +141,7 @@ def workspace_detail(request, pk):
         ),
         "invitation_form": invitation_form,
         "invitation_url": invitation_url,
+        "joined_success": joined_success,
     }
     return render(request, "organizations/detail.html", context)
 
@@ -173,7 +187,7 @@ def invite_member(request, pk):
         return redirect("workspace_detail", pk=organization.pk)
 
     token = secrets.token_urlsafe(32)
-    OrganizationInvitation.objects.create(
+    invitation = OrganizationInvitation.objects.create(
         organization=organization,
         email=email,
         role=invited_role,
@@ -182,12 +196,69 @@ def invite_member(request, pk):
         expires_at=timezone.now() + INVITATION_LIFETIME,
     )
     invite_path = reverse("accept_workspace_invitation", kwargs={"token": token})
-    request.session["workspace_invitation_url"] = request.build_absolute_uri(invite_path)
+    invitation_url = request.build_absolute_uri(invite_path)
+    request.session["workspace_invitation_url"] = invitation_url
     request.session["workspace_invitation_organization_id"] = organization.pk
-    messages.success(
-        request,
-        "Invitation created. Share the one-time link with the invited person.",
+
+    email_backend = settings.EMAIL_BACKEND
+    email_ready = bool(settings.EMAIL_HOST and settings.DEFAULT_FROM_EMAIL) or (
+        email_backend.endswith(
+            (
+                "django.core.mail.backends.console.EmailBackend",
+                "django.core.mail.backends.locmem.EmailBackend",
+            )
+        )
     )
+    if not email_ready:
+        messages.warning(
+            request,
+            "The invitation was saved, but email is not configured. "
+            "Set the SMTP settings in .env, then copy and share the invitation link below.",
+        )
+    else:
+        inviter_name = (
+            request.user.get_full_name()
+            or request.user.email
+            or request.user.get_username()
+        )
+        subject = f"You're invited to join {organization.name} on TenderPilot"
+        body = render_to_string(
+            "organizations/invitation_email.txt",
+            {
+                "organization": organization,
+                "invitation": invitation,
+                "inviter_name": inviter_name,
+                "invitation_url": invitation_url,
+            },
+        )
+        try:
+            sent_count = send_mail(
+                subject,
+                body,
+                settings.DEFAULT_FROM_EMAIL,
+                [email],
+                fail_silently=False,
+            )
+        except Exception:
+            logger.exception(
+                "Could not send workspace invitation %s for organization %s",
+                invitation.pk,
+                organization.pk,
+            )
+            sent_count = 0
+
+        if sent_count == 1:
+            messages.success(
+                request,
+                f"Invitation email sent to {email}. You can also copy the link below.",
+            )
+        else:
+            messages.warning(
+                request,
+                "The invitation was saved, but the email could not be sent. "
+                "Check your SMTP settings and share the link below manually.",
+            )
+
     return redirect("workspace_detail", pk=organization.pk)
 
 
@@ -206,15 +277,27 @@ def accept_invitation(request, token):
     email_matches = (
         _normalized_email(request.user.email) == _normalized_email(invitation.email)
     )
+    already_joined = (
+        is_used and invitation.accepted_by_id == request.user.pk and email_matches
+    )
     can_accept = not is_expired and not is_used and email_matches
 
     if request.method == "POST":
         if is_expired:
-            messages.error(request, "This invitation has expired. Ask a workspace admin for a new one.")
+            messages.error(
+                request,
+                "This invitation has expired. Ask a workspace admin for a new one.",
+            )
             return redirect("workspace_list")
         if is_used:
+            if already_joined:
+                request.session["workspace_joined_organization_id"] = (
+                    invitation.organization_id
+                )
+                messages.success(request, "You have already joined this workspace.")
+                return redirect("workspace_detail", pk=invitation.organization_id)
             messages.info(request, "This invitation has already been used.")
-            return redirect("workspace_detail", pk=invitation.organization_id)
+            return redirect("workspace_list")
         if not email_matches:
             messages.error(
                 request,
@@ -228,36 +311,62 @@ def accept_invitation(request, token):
                     "email_matches": False,
                     "is_expired": False,
                     "is_used": False,
+                    "already_joined": False,
                 },
                 status=403,
             )
 
+        joined_now = False
+        expired_during_submit = False
+        already_accepted_by_user = False
         with transaction.atomic():
-            invitation = OrganizationInvitation.objects.select_for_update().get(
+            locked_invitation = OrganizationInvitation.objects.select_for_update().get(
                 pk=invitation.pk
             )
-            if invitation.accepted_at is not None or invitation.expires_at <= timezone.now():
-                messages.error(request, "This invitation is no longer available.")
-                return redirect("workspace_list")
+            if locked_invitation.accepted_at is not None:
+                already_accepted_by_user = (
+                    locked_invitation.accepted_by_id == request.user.pk
+                )
+            elif locked_invitation.expires_at <= timezone.now():
+                expired_during_submit = True
+            else:
+                default_role = (
+                    OrganizationMembership.Role.OWNER
+                    if invitation.organization.owner_id == request.user.pk
+                    else locked_invitation.role
+                )
+                OrganizationMembership.objects.get_or_create(
+                    organization=invitation.organization,
+                    user=request.user,
+                    defaults={
+                        "role": default_role,
+                        "invited_by": locked_invitation.invited_by,
+                    },
+                )
+                locked_invitation.accepted_at = timezone.now()
+                locked_invitation.accepted_by = request.user
+                locked_invitation.save(
+                    update_fields=("accepted_at", "accepted_by")
+                )
+                joined_now = True
 
-            default_role = (
-                OrganizationMembership.Role.OWNER
-                if invitation.organization.owner_id == request.user.pk
-                else invitation.role
+        if expired_during_submit:
+            messages.error(
+                request,
+                "This invitation has expired. Ask a workspace admin for a new one.",
             )
-            OrganizationMembership.objects.get_or_create(
-                organization=invitation.organization,
-                user=request.user,
-                defaults={
-                    "role": default_role,
-                    "invited_by": invitation.invited_by,
-                },
-            )
-            invitation.accepted_at = timezone.now()
-            invitation.accepted_by = request.user
-            invitation.save(update_fields=("accepted_at", "accepted_by"))
+            return redirect("workspace_list")
+        if not joined_now and not already_accepted_by_user:
+            messages.info(request, "This invitation has already been used.")
+            return redirect("workspace_list")
 
-        messages.success(request, "You now have access to the workspace.")
+        request.session["workspace_joined_organization_id"] = invitation.organization_id
+        messages.success(
+            request,
+            "You're now a member of this workspace."
+            if joined_now
+            else "You have already joined this workspace.",
+        )
         return redirect("workspace_detail", pk=invitation.organization_id)
 
     return render(
@@ -269,8 +378,9 @@ def accept_invitation(request, token):
             "is_expired": is_expired,
             "is_used": is_used,
             "can_accept": can_accept,
+            "already_joined": already_joined,
         },
-        status=410 if is_expired or is_used else 200,
+        status=410 if is_expired or (is_used and not already_joined) else 200,
     )
 
 

@@ -21,7 +21,7 @@
     <button class="primary" type="submit">Create account</button>
   </form>
   <p data-auth-message role="status" hidden></p>
-  <div class="links"><a href="{% url 'auth_login' %}">Already have an account? Sign in</a></div>
+  <div class="links"><a href="{% url 'auth_login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Already have an account? Sign in</a></div>
 {% elif auth_mode == "forgot" %}
   <h1>Reset your password</h1>
   <p class="muted">Enter your account email. If an account exists, Supabase will send a recovery link.</p>
@@ -32,7 +32,7 @@
     <button class="primary" type="submit">Send recovery email</button>
   </form>
   <p data-auth-message role="status" hidden></p>
-  <div class="links"><a href="{% url 'auth_login' %}">Back to sign in</a></div>
+  <div class="links"><a href="{% url 'auth_login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Back to sign in</a></div>
 {% elif auth_mode == "reset" %}
   <h1>Choose a new password</h1>
   <p class="muted">Open this page from the password recovery email sent by Supabase.</p>
@@ -60,7 +60,7 @@
   <p data-auth-message role="status" hidden></p>
   <div class="links">
     <a href="{% url 'auth_forgot_password' %}">Forgot password?</a>
-    <a href="{% url 'auth_signup' %}">Create an account</a>
+    <a href="{% url 'auth_signup' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Create an account</a>
   </div>
 {% endif %}
 {% if not supabase_auth_configured %}

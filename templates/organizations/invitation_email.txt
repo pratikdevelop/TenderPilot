@@ -1,0 +1,11 @@
+You're invited to join {{ organization.name }} on TenderPilot
+
+{{ inviter_name }} invited you to join this workspace as a {{ invitation.get_role_display|lower }}.
+
+To accept the invitation, open this link:
+{{ invitation_url }}
+
+This invitation expires on {{ invitation.expires_at|date:"M j, Y H:i T" }} (India time).
+Sign in or create a TenderPilot account using this exact email address: {{ invitation.email }}
+
+If you weren't expecting this invitation, you can ignore this email.

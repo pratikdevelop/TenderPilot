@@ -3,6 +3,11 @@
 {% block content %}
 <section>
   <p class="muted"><a href="{% url 'workspace_list' %}">← All workspaces</a></p>
+  {% if joined_success %}
+    <div class="notice success" role="status">
+      <strong>You're in!</strong> You have successfully joined {{ organization.name }} as a {{ role|title }}.
+    </div>
+  {% endif %}
   <div class="section-heading">
     <div>
       <h1>{{ organization.name }}</h1>
@@ -75,15 +80,15 @@
     <div class="dashboard-grid section-card">
       <section class="tile">
         <h2>Invite a teammate</h2>
-        <p class="muted">Invitations expire after 7 days and can only be accepted by an account using the invited email address.</p>
+        <p class="muted">Invitations expire after 7 days and can only be accepted by an account using the invited email address. We'll email the invitation when SMTP is configured.</p>
         <form method="post" action="{% url 'workspace_invite' organization.pk %}">
           {% csrf_token %}
           {{ invitation_form.as_p }}
-          <button type="submit">Create invitation link</button>
+          <button type="submit">Send invitation</button>
         </form>
         {% if invitation_url %}
           <div class="invite-link-box">
-            <label for="workspace-invitation-link">One-time invitation link</label>
+            <label for="workspace-invitation-link">One-time invitation link (manual fallback)</label>
             <input id="workspace-invitation-link" type="text" value="{{ invitation_url }}" readonly>
             <button type="button" class="button-secondary" data-copy-invitation>Copy link</button>
           </div>
