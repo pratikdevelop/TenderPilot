@@ -1,74 +1,133 @@
 # Production deployment runbook
 
-TenderPilot's target runtime is Python 3.12, Supabase-hosted PostgreSQL with optional pgvector, Redis, and a TLS-terminating reverse proxy. Python 3.8 is end-of-life and is not a supported production runtime.
+This runbook describes the supported TenderPilot first-release deployment: an invite-only pilot for curated tender discovery, organization workspaces, bid tracking, compliance checklists, reviewer assignments, evidence documents and an activity timeline.
 
-## 1. Database and secrets
+It is not a public launch approval by itself. Complete \`docs/first-release-checklist.md\` and obtain a go/no-go from the release owner before inviting external organizations.
 
-For low-cost development and portfolio demos, Supabase Free can host the PostgreSQL database. In the Supabase dashboard, use **Connect -> Session pooler** for persistent Django processes on IPv4 networks. Copy the host, port, database, and username exactly as shown.
+## 1. Supported runtime
 
-Required environment values:
+- Python 3.12 (the Python 3.8 compatibility job is not a supported production runtime).
+- Django and Gunicorn in the web container.
+- Supabase-hosted PostgreSQL using the Session pooler.
+- Supabase Auth for account registration, verification, login and password recovery.
+- Redis Cloud or another managed Redis service for the Celery worker.
+- A TLS-terminating reverse proxy or managed HTTPS ingress.
+- Persistent private media storage shared by the web and worker containers.
 
-- `DJANGO_DEBUG=false`
-- `DJANGO_SECRET_KEY`: unique high-entropy secret (at least 50 random characters)
-- `DJANGO_ALLOWED_HOSTS`: exact hostnames, no scheme
-- `DJANGO_CSRF_TRUSTED_ORIGINS`: exact HTTPS origins, including scheme
-- `DB_ENGINE=postgresql`
-- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT=5432`
-- `POSTGRES_SSLMODE=require`
-- `GROQ_API_KEY` and `GROQ_MODEL` when AI features are enabled
-- `REDIS_URL`: Redis Cloud connection URL (or another managed Redis service)
+## 2. Production environment
 
-Inject secrets through the hosting platform's secret manager. Never commit `.env`. Use a strong unique database password and rotate it if exposed.
+Set these values in the hosting platform's secret/environment manager. Do not commit a production \`.env\`.
 
-For Supabase Free, enable the `vector` extension from Database -> Extensions if/when vector columns are introduced. The current starter does not yet use vector fields in its Django models.
+| Variable | Requirement |
+|---|---|
+| \`DJANGO_DEBUG\` | \`false\` |
+| \`DJANGO_SECRET_KEY\` | Unique random value, at least 50 characters |
+| \`DJANGO_ALLOWED_HOSTS\` | Exact hostnames only; no scheme or wildcard |
+| \`DJANGO_CSRF_TRUSTED_ORIGINS\` | Exact HTTPS site origin(s), including scheme |
+| \`DJANGO_SECURE_SSL_REDIRECT\` | \`true\` |
+| \`DJANGO_HSTS_SECONDS\` | 31536000 after HTTPS is confirmed |
+| \`DJANGO_HSTS_INCLUDE_SUBDOMAINS\` | \`false\` unless every subdomain is HTTPS-ready |
+| \`DJANGO_HSTS_PRELOAD\` | Keep \`false\` until the domain owner deliberately submits the domain for preload |
+| \`DB_ENGINE\` | \`postgresql\` |
+| \`POSTGRES_DB/USER/PASSWORD/HOST/PORT\` | Exact Supabase Session pooler values; port normally 5432 |
+| \`POSTGRES_SSLMODE\` | \`require\` |
+| \`SUPABASE_URL\` | Project HTTPS URL |
+| \`SUPABASE_PUBLISHABLE_KEY\` | Publishable key or legacy anon key; never \`sb_secret_\` or \`service_role\` |
+| \`SUPABASE_REQUIRE_EMAIL_VERIFICATION\` | \`true\` |
+| \`SUPABASE_AUTH_TIMEOUT\` | 1–30 seconds |
+| \`SUPABASE_DJANGO_SESSION_AGE\` | 600–86400 seconds; default 3300 |
+| \`REDIS_URL\` | Prefer \`rediss://\` with TLS for any non-local environment |
+| SMTP variables | Configure a verified sender and provider credentials before relying on email invitations |
+| \`GROQ_API_KEY\` | Optional; AI-assisted operations must remain advisory and human-reviewed |
 
-## 2. Free-tier caveats
+TenderPilot now fails at startup when required production host, secret, HTTPS, CSRF or Supabase Auth settings are unsafe or missing. Run the Django production check during release as a second validation.
 
-Supabase Free is useful for local development and demos, but it is not an always-on production guarantee: projects with low activity can be paused, database storage is limited, and automatic backups are not included. Before real customers depend on TenderPilot or confidential tender documents are stored, arrange a plan with appropriate availability, backups and recovery, and test restore procedures.
+For Supabase Auth, configure the production Site URL and exact redirect allow-list entries for \`https://YOUR_DOMAIN/auth/callback/\` and \`https://YOUR_DOMAIN/auth/reset-password/\`. Keep email confirmation enabled. See \`docs/supabase-auth.md\`.
 
-Groq free API limits depend on the account and model. Add bounded retries, rate-limit handling, usage monitoring and user-facing errors before enabling AI for multiple customers. Do not promise unlimited inference.
+## 3. Database and release migrations
 
-## 3. Deploy with Compose
+Use a separate Supabase project for staging and production. Use a production database role with only the permissions required by the application and keep connection credentials in the secret manager.
 
-The Compose file connects to Supabase using the `POSTGRES_*` values in `.env` and Redis Cloud using `REDIS_URL`; it does not run local PostgreSQL or Redis containers. The free Redis Cloud tier has no TLS and is not suitable for confidential production workloads. Use a TLS-enabled managed Redis plan/service for production and configure `rediss://`.
+Before deploying a migration:
+1. Take a database backup/export and confirm the restore procedure is known.
+2. Deploy an immutable application image.
+3. Run \`python manage.py check --deploy\`.
+4. Run \`python manage.py migrate --plan\` and review the plan.
+5. Run the one-shot migration job: \`python manage.py migrate --noinput\`.
+6. Start web and worker services only after the migration job succeeds.
+7. Smoke-test login, dashboard, workspace access and the health endpoints.
 
-```bash
+The reviewer assignment migration adds nullable assignment fields; the bid activity migration creates a new activity table. They are additive. Do not reset, fake, reverse or manually edit migration history to resolve deployment problems. Back up and diagnose the actual schema first.
+
+## 4. Deploy with Compose
+
+The sample Compose file connects to hosted PostgreSQL and Redis; it does not run local database or Redis containers.
+
+\`\`\`bash
 docker compose config
 docker compose build --pull
 docker compose run --rm migrate
 docker compose up -d web worker
 docker compose ps
 docker compose logs --tail=200 web worker
-```
+\`\`\`
 
-The web service is not published to the host. Place it behind a reverse proxy or managed ingress that terminates TLS and forwards `X-Forwarded-Proto: https`. Only expose HTTPS publicly. The proxy must preserve the Host header. Do not expose Redis or the database publicly.
+The \`web\` service is not published to the host. Put it behind a reverse proxy or managed ingress that:
+- terminates TLS and redirects HTTP to HTTPS;
+- forwards the original Host header;
+- sets \`X-Forwarded-Proto: https\` and overwrites any client-supplied value;
+- does not expose the application port, Redis, PostgreSQL or the media volume publicly.
 
-The migration service is a one-shot job and must complete before web/worker start. For multi-replica or zero-downtime deployments, run migrations once as a release job, not independently in every web replica.
+Run migrations once as a release job. Do not run migrations independently in every web replica.
 
-## 4. Health endpoints
+## 5. Health checks
 
-- `GET /health/live/`: process liveness, no dependency checks.
-- `GET /health/ready/`: readiness, including a PostgreSQL connection check.
+- \`GET /health/live/\`: process liveness only.
+- \`GET /health/ready/\`: readiness including a database connection check.
 
-Configure the platform load balancer to use readiness. Do not use liveness to restart the app for a transient database outage.
+Use readiness for load-balancer routing and liveness for process restart decisions. A temporary database outage should not cause liveness restarts.
 
-## 5. Static files and uploads
+## 6. Evidence documents and storage boundary
 
-Static assets are collected into the image and served by WhiteNoise. User/tender uploads live on the persistent `media_data` volume in the sample Compose setup. For production scale, replace local media storage with a private S3-compatible bucket, enforce encryption and lifecycle policies, and serve downloads through authorization-checked, short-lived URLs. Never expose the media volume as a public web directory.
+The first release supports owner/admin uploads of PDF, PNG and JPEG company evidence up to 10 MB. Documents are stored on the persistent private \`media_data\` volume and streamed only through a workspace-membership-checked Django download view. Do not expose \`MEDIA_ROOT\` through the reverse proxy, object-store public access, or a static file server.
 
-Before accepting untrusted tender files in a live environment, add antivirus/malware scanning, file-type and size allowlists, archive-bomb protections, private download authorization, retention/deletion rules, and audit logging. The current starter has not implemented those controls or a complete document-processing pipeline.
+The current upload checks extension, size and basic file signature. It does **not** provide antivirus scanning, content disarm/reconstruction, OCR/extraction validation, or an automated retention/deletion workflow. For the initial pilot, accept documents only from known users and provide upload guidance. Do not invite anonymous public uploads or claim malware scanning is available.
 
-## 6. Operations
+Back up media separately from PostgreSQL and test a restore of both. For a later multi-tenant commercial launch, move to private object storage with encryption, lifecycle controls, malware scanning, short-lived authorized downloads and documented retention/deletion behavior.
 
-- Back up PostgreSQL and regularly test restores; Supabase Free does not include automatic backups.
-- Back up uploaded media separately; verify database/media consistency.
-- Set CPU/memory limits and monitor request latency, 5xx rate, worker health, database saturation, disk use, and queue depth.
-- Rotate Django, database, Redis, and Groq credentials.
-- Keep the reverse proxy, base image, Python packages, PostgreSQL and Redis patched.
-- Use a separate staging environment and deploy immutable image tags, not `latest`.
-- Run `python manage.py check --deploy` as part of release validation.
-- Run migrations as an explicit release step with rollback/restore planning.
+## 7. Email, Redis and AI
 
-## 7. Current release limitations
+- Confirm SMTP delivery for invitation, confirmation and password recovery flows. Test spam placement and sender-domain authentication. The UI supports a manual invitation-link fallback, but it should not be the primary customer onboarding path.
+- Use TLS-enabled Redis for production workloads. Do not put confidential bid content into an unencrypted free-tier Redis service.
+- Groq is optional. Do not enable user-facing AI decisions until request limits, timeout behavior, retry policy, usage controls and human review are validated. AI output must never approve a bid or compliance requirement automatically.
 
-This repository is a hardened deployable foundation, not a complete tender SaaS product. It currently has domain models and Django admin, but no customer-facing tender ingestion, complete REST CRUD/API authorization model, organization-level tenant isolation, secure upload/download workflow, AI extraction pipeline, billing, or operational audit trail. Do not onboard real customers or confidential tender documents until those product and security controls are implemented and independently reviewed.
+## 8. Monitoring, backup and incident readiness
+
+Monitor web 5xx rate, response latency, worker health, queue depth, database saturation, disk/media usage, memory and external Supabase/Redis/Groq errors. Keep application logs on stdout/stderr and avoid logging access tokens, passwords, invitation tokens, document contents or internal bid note contents.
+
+- Configure PostgreSQL backups appropriate to the data classification and test restores on a schedule.
+- Back up uploaded media and test restoring media together with database records.
+- Set alerts for failed health checks, elevated 5xx rates, database/Redis connection failures and disk thresholds.
+- Document who can access production data, rotate secrets, respond to incidents and approve releases.
+- Use immutable image tags and retain the previous known-good image for rollback.
+- Before rollback after a schema migration, verify backward compatibility; prefer a forward fix if the new schema is not compatible with the old image.
+
+## 9. First-release product boundaries
+
+The first release is a controlled pilot, not a fully automated tender marketplace. It includes:
+- Supabase Auth bridged to the existing Django User model;
+- workspace ownership, roles, invitations and organization-scoped bid records;
+- a shared tender catalogue whose records must be curated/loaded through trusted administrative or operational processes;
+- bid decisions and pipeline tracking;
+- requirement checklists, reviewer assignment and human verification;
+- private company evidence upload/download and a bid activity timeline.
+
+It does not yet include:
+- an automated, production-grade tender-source ingestion and freshness pipeline;
+- a complete public customer API or integration platform;
+- a malware-scanning/document extraction pipeline;
+- automatic eligibility decisions or AI-approved submissions;
+- subscription billing, metering, enterprise SSO or a contractual SLA;
+- a full compliance/privacy portal or self-service data export/deletion workflow.
+
+Do not market these absent capabilities as available. Keep the first release invite-only while validating workflow fit, support load and data-handling procedures.

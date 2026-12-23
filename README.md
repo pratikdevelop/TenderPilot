@@ -2,9 +2,26 @@
 
 AI-assisted tender intelligence and bid management for Indian businesses.
 
+## First release
+
+TenderPilot's first release is an **invite-only pilot (v0.1.0)** for a small group of known organizations. It supports:
+
+- Supabase Auth with verified identities bridged to Django's existing User model.
+- Organization workspaces with owner, admin, member and viewer roles.
+- Team invitations and organization-scoped bid workspaces.
+- A curated shared tender catalogue with search and filtering.
+- Bid decisions, stages, internal references and proposed amounts.
+- Requirement checklists, reviewer assignment and owner/admin human verification.
+- Private company evidence upload/download with workspace authorization.
+- A paginated bid activity timeline recording key workflow events.
+
+The tender catalogue must be populated and maintained through trusted operational processes. It is not yet an automated, comprehensive or real-time feed of all procurement sources. AI output is advisory only.
+
+See [the first-release checklist](docs/first-release-checklist.md) before inviting pilot users and [the production runbook](docs/production-deployment.md) before deployment.
+
 ## Runtime and local development
 
-TenderPilot uses Python 3.12 managed by uv. Your system Python 3.8 is not changed.
+TenderPilot uses Python 3.12 managed by uv. Your system Python is not changed.
 
     uv python install 3.12
     uv venv --python 3.12 .venv
@@ -16,24 +33,27 @@ TenderPilot uses Python 3.12 managed by uv. Your system Python 3.8 is not change
 - PostgreSQL: Supabase Session pooler. Configure POSTGRES_* values in .env.
 - Authentication: Supabase Auth for registration, email confirmation, sign-in and password recovery. Django mirrors verified identities to its existing User model and keeps application ownership and permissions in Django.
 - Redis/Celery: Redis Cloud via REDIS_URL.
-- AI: Groq via GROQ_API_KEY and GROQ_MODEL.
+- AI: optional Groq integration via GROQ_API_KEY and GROQ_MODEL.
 
 See docs/supabase-groq-setup.md and docs/supabase-auth.md for setup instructions.
 
 ## Run locally
 
+Copy \`.env.example\` to \`.env\`, fill in the Supabase and Redis values, then run:
+
     python manage.py migrate
     python manage.py check
+    pytest
     python manage.py runserver
 
 Open /auth/signup/ to register and /auth/login/ to sign in. The dashboard is at /dashboard/.
 
-## Python 3.8 fallback
+## Production
 
-Python 3.8 fallback pins and end-of-life/security caveats are documented in compat/README.md. Groq and browser authentication integration target Python 3.12.
+Production requires Python 3.12, PostgreSQL, verified Supabase Auth configuration, HTTPS, secure cookies, a private persistent media volume and a TLS-enabled Redis connection for worker workloads. The application blocks startup if required production security/authentication settings are unsafe or missing.
 
-## Production and security status
+Run \`python manage.py check --deploy\` and apply migrations as a one-shot release job before starting web/worker containers. Follow the deployment runbook and go/no-go checklist.
 
-The deployment branch includes Django production settings, Supabase PostgreSQL support, Redis Cloud configuration, health endpoints, CI and deployment documentation.
+## Boundaries of this pilot
 
-This remains a deployable foundation, not a complete tender SaaS product. Organization-level tenant isolation, customer-facing tender CRUD workflows, secure private file delivery, malware scanning, tender-source ingestion, AI extraction, audit logging and billing remain to be implemented and independently reviewed. Do not onboard customers or confidential tender documents until those controls are complete.
+This is not yet a public, fully automated tender SaaS. Automated nationwide tender ingestion/freshness, malware scanning and document extraction, a complete public API, AI-approved eligibility, billing, enterprise SSO, self-service data export/deletion and a contractual uptime SLA are not included. Company evidence uploads support PDF, PNG and JPEG with size/signature checks, but are not antivirus-scanned. Accept uploads only from known pilot users.
