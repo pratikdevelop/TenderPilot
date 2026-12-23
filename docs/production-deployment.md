@@ -71,7 +71,7 @@ The sample Compose file connects to hosted PostgreSQL and Redis; it does not run
 docker compose config
 docker compose build --pull
 docker compose run --rm migrate
-docker compose up -d web worker
+docker compose up -d --no-deps web worker
 docker compose ps
 docker compose logs --tail=200 web worker
 \`\`\`

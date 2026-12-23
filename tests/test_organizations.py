@@ -289,7 +289,7 @@ def test_pilot_member_cannot_create_a_new_workspace():
     response = client.get(reverse("workspace_list"))
 
     assert response.status_code == 200
-    assert b"Join your invited workspace" in response.content
+    assert b"Workspace creation is owner-managed" in response.content
     assert b"Create workspace" not in response.content
 
     response = client.post(

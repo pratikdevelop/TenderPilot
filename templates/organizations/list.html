@@ -55,8 +55,12 @@
     {% else %}
       <div class="card">
         <p class="eyebrow">Workspace access</p>
-        <h2>Join your invited workspace</h2>
-        <p class="small-muted">New pilot workspaces are set up by designated owners. To join another business, open the secure invitation link sent to your verified work email. Ask your workspace owner to resend it if needed.</p>
+        <h2>Workspace creation is owner-managed</h2>
+        {% if organizations %}
+          <p class="small-muted">Your existing workspace access is listed here. New pilot workspaces are set up by designated owners; ask your pilot owner when your team needs a separate business workspace.</p>
+        {% else %}
+          <p class="small-muted">Your account is ready. Open the secure workspace invitation link sent to your verified work email to join your team. Ask the workspace owner to resend it if needed.</p>
+        {% endif %}
       </div>
     {% endif %}
     <div class="card" style="background:#f2f8f5">
