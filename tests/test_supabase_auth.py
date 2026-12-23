@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.test import Client
+from django.test import Client, override_settings
+from django.urls import reverse
 
 from apps.organizations.models import SupabaseIdentity
 
@@ -322,3 +323,25 @@ def test_signup_page_explains_invitation_requirement(settings):
     assert b"invite-only pilot" in response.content
     assert b"exact work email" in response.content
 
+
+
+@pytest.mark.django_db
+@override_settings(
+    SUPABASE_URL="https://tenderpilot-test.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY="sb_publishable_test_key",
+)
+def test_shared_workspace_layout_always_loads_supabase_session_controls():
+    user = get_user_model().objects.create_user(
+        username="workspace-user",
+        email="workspace-user@example.com",
+        password="test-password-123",
+    )
+    client = Client()
+    client.force_login(user)
+
+    response = client.get(reverse("workspace_list"))
+
+    assert response.status_code == 200
+    assert b"window.TENDERPILOT_SUPABASE" in response.content
+    assert b"/static/js/supabase-auth.js" in response.content
+    assert b"data-auth-logout" in response.content

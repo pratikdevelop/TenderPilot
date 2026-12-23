@@ -29,17 +29,6 @@ from .supabase_auth import (
 )
 
 
-def _template_context():
-    return {
-        "supabase_url": settings.SUPABASE_URL,
-        "supabase_publishable_key": settings.SUPABASE_PUBLISHABLE_KEY,
-        "supabase_auth_configured": bool(
-            settings.SUPABASE_URL and settings.SUPABASE_PUBLISHABLE_KEY
-        ),
-        "pilot_invitation_required": settings.SUPABASE_REQUIRE_PILOT_INVITATION,
-    }
-
-
 def home(request):
     return redirect("dashboard" if request.user.is_authenticated else "auth_login")
 
@@ -70,7 +59,6 @@ def dashboard(request):
         request,
         "dashboard.html",
         {
-            **_template_context(),
             "active_nav": "overview",
             "workspaces": workspaces,
             "workspace_count": workspaces.count(),
@@ -99,7 +87,7 @@ def auth_page(request, page="login"):
     return render(
         request,
         "auth.html",
-        {**_template_context(), "auth_mode": page},
+        {"auth_mode": page},
     )
 
 
