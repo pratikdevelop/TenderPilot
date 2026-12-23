@@ -488,8 +488,8 @@ def download_company_document(request, pk, document_id):
 
     try:
         file_handle = document.file.open("rb")
-    except (OSError, ValueError):
-        raise Http404
+    except (OSError, ValueError) as exc:
+        raise Http404 from exc
 
     stored_name = document.file.name.rsplit("/", 1)[-1]
     filename = document.original_filename or stored_name or "company-document"
