@@ -248,3 +248,56 @@ def test_compliance_item_validation_rejects_cross_tender_and_cross_workspace_ref
         item.full_clean()
     assert "requirement" in exc.value.message_dict
     assert "evidence_document" in exc.value.message_dict
+
+
+
+@pytest.mark.django_db
+def test_compliance_admin_members_cannot_mark_items_human_verified():
+    owner = make_user("compliance-admin-owner", "compliance-admin-owner@example.com")
+    member = make_user("compliance-admin-member", "compliance-admin-member@example.com")
+    organization = make_organization("Compliance admin workspace", owner)
+    OrganizationMembership.objects.create(
+        organization=organization,
+        user=member,
+        role=OrganizationMembership.Role.MEMBER,
+        invited_by=owner,
+    )
+    tender = make_tender("COMPLIANCE-ADMIN", "Compliance admin tender")
+    bid = Bid.objects.create(
+        organization=organization,
+        tender=tender,
+        created_by=owner,
+    )
+    requirement = TenderRequirement.objects.create(
+        tender=tender,
+        description="A reviewed compliance clause",
+    )
+    item = ComplianceItem.objects.create(
+        bid=bid,
+        requirement=requirement,
+        status=ComplianceItem.Status.SATISFIED,
+    )
+    compliance_admin = ComplianceItemAdmin(ComplianceItem, admin.site)
+
+    request = RequestFactory().post("/admin/")
+    request.user = member
+    member.is_staff = True
+    assert compliance_admin.has_change_permission(request, item)
+    assert "human_verified" in compliance_admin.get_readonly_fields(request, item)
+
+    item.human_verified = True
+    compliance_admin.save_model(request, item, form=None, change=True)
+    item.refresh_from_db()
+    assert item.human_verified is False
+    assert item.verified_by is None
+    assert item.verified_at is None
+
+    request.user = owner
+    owner.is_staff = True
+    assert "human_verified" not in compliance_admin.get_readonly_fields(request, item)
+    item.human_verified = True
+    compliance_admin.save_model(request, item, form=None, change=True)
+    item.refresh_from_db()
+    assert item.human_verified is True
+    assert item.verified_by_id == owner.pk
+    assert item.verified_at is not None

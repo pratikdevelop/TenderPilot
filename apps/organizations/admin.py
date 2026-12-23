@@ -1,4 +1,6 @@
+from django import forms
 from django.contrib import admin
+from django.db import models
 
 from .access import WORKSPACE_ADMIN_ROLES
 from .admin_mixins import WorkspaceScopedAdminMixin
@@ -13,6 +15,7 @@ from .models import (
 
 class CompanyDocumentInline(admin.TabularInline):
     model = CompanyDocument
+    formfield_overrides = {models.FileField: {"widget": forms.FileInput}}
     extra = 0
     readonly_fields = ("is_verified", "verified_by")
 
@@ -41,6 +44,8 @@ class OrganizationAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
 
 @admin.register(CompanyDocument)
 class CompanyDocumentAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
+    # Never render a raw MEDIA_URL link for private company evidence.
+    formfield_overrides = {models.FileField: {"widget": forms.FileInput}}
     add_roles = WORKSPACE_ADMIN_ROLES
     change_roles = WORKSPACE_ADMIN_ROLES
     delete_roles = WORKSPACE_ADMIN_ROLES
