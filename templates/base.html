@@ -9,8 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  {% if tenderpilot_debug %}<link rel="stylesheet" href="{{ STATIC_URL }}css/tenderpilot.css">
-  {% else %}<link rel="stylesheet" href="{% static 'css/tenderpilot.css' %}">{% endif %}
+  <link rel="stylesheet" href="{% static 'css/tenderpilot.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
 <body data-auth-page="{{ auth_mode|default:'app' }}">
@@ -97,8 +96,7 @@ window.TENDERPILOT_SUPABASE = {
   publishableKey: "{{ supabase_publishable_key|escapejs }}"
 };
 </script>
-{% if tenderpilot_debug %}<script type="module" src="{{ STATIC_URL }}js/supabase-auth.js"></script>
-{% else %}<script type="module" src="{% static 'js/supabase-auth.js' %}"></script>{% endif %}
+<script type="module" src="{% static 'js/supabase-auth.js' %}"></script>
 {% endif %}
 {% block extra_scripts %}{% endblock %}
 </body>
