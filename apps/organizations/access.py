@@ -2,7 +2,6 @@ from django.db.models import Q
 
 from .models import Organization, OrganizationMembership
 
-
 WORKSPACE_VIEW_ROLES = (
     OrganizationMembership.Role.OWNER,
     OrganizationMembership.Role.ADMIN,
@@ -98,5 +97,5 @@ def filter_by_user_workspaces(queryset, user, organization_lookup="organization"
             ComplianceItem.objects.all(), request.user, "bid__organization"
         )
     """
-    lookup = "{}__in".format(organization_lookup)
+    lookup = f"{organization_lookup}__in"
     return queryset.filter(**{lookup: organizations_for_user(user, roles=roles)})

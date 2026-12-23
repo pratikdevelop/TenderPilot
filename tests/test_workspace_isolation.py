@@ -48,7 +48,7 @@ def make_tender(reference, title):
         source=Tender.Source.CPPP,
         source_reference=reference,
         title=title,
-        source_url="https://example.com/tender/{}".format(reference),
+        source_url=f"https://example.com/tender/{reference}",
     )
 
 
