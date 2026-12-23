@@ -1,10 +1,7 @@
 from django.contrib import admin
 
-from apps.organizations.access import (
-    BID_WRITE_ROLES,
-    WORKSPACE_ADMIN_ROLES,
-    WorkspaceScopedAdminMixin,
-)
+from apps.organizations.access import BID_WRITE_ROLES, WORKSPACE_ADMIN_ROLES
+from apps.organizations.admin_mixins import WorkspaceScopedAdminMixin
 
 from .models import Bid
 
