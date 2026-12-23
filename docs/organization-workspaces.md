@@ -20,11 +20,11 @@ The deployment branch provides a Django-backed organization workspace and team-a
 
 ## Data isolation and access rules
 
-- Tender, TenderDocument and TenderRequirement are shared procurement-source records. They are not owned by one workspace, so they remain globally visible to authenticated users.
-- Bid records are private to their \`organization\`. A user's bid queryset must be filtered through \`apps.organizations.access.organizations_for_user\` or \`filter_by_user_workspaces\`.
-- ComplianceItem records inherit their workspace from \`bid__organization\`. Their admin queryset and bid/evidence-document choices are scoped to workspaces the current user can write to.
+- Tender, TenderDocument and TenderRequirement are shared procurement-source records. They are not partitioned by workspace. Tender administration remains platform/staff-managed; a public tender catalogue is a separate feature.
+- Bid records are private to their organization. A user's bid queryset must be filtered through apps.organizations.access.organizations_for_user or filter_by_user_workspaces.
+- ComplianceItem records inherit their workspace from bid__organization. Their admin queryset and bid/evidence-document choices are scoped to workspaces the current user can write to.
 - CompanyDocument records are scoped to their organization. Only owners and admins can add, edit or delete company documents; all workspace members can view them.
-- Django admin uses \`WorkspaceScopedAdminMixin\` for organization-owned records. A regular staff user sees only workspaces where they have a membership; Django superusers retain platform-operator access.
+- Django admin uses WorkspaceScopedAdminMixin for organization-owned records. A regular staff user sees only workspaces where they have a membership; Django superusers retain platform-operator access.
 - Organization profile and team records are also filtered to the current user's workspaces. Memberships and invitations remain managed through the workspace UI, not through generic admin edits.
 - When implementing a new view, API endpoint, task or export, scope the base queryset before looking up a user-supplied record ID. Never fetch a Bid or ComplianceItem globally and rely only on hiding its link in the UI.
 - When creating or moving a Bid, verify the acting user can write to the selected organization. A ComplianceItem's evidence document must belong to the same workspace as its bid, and its requirement must belong to the bid's tender.

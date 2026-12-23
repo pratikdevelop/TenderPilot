@@ -1,6 +1,7 @@
 from django.contrib import admin
 
-from .access import WORKSPACE_ADMIN_ROLES, WorkspaceScopedAdminMixin
+from .access import WORKSPACE_ADMIN_ROLES
+from .admin_mixins import WorkspaceScopedAdminMixin
 from .models import (
     CompanyDocument,
     Organization,
