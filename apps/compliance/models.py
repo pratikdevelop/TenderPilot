@@ -27,20 +27,19 @@ class ComplianceItem(models.Model):
 
     def clean(self):
         super().clean()
+        errors = {}
         if self.bid_id and self.requirement_id:
             if self.bid.tender_id != self.requirement.tender_id:
-                raise ValidationError(
-                    {"requirement": "The requirement must belong to the bid's tender."}
+                errors["requirement"] = (
+                    "The requirement must belong to the bid's tender."
                 )
         if self.bid_id and self.evidence_document_id:
             if self.bid.organization_id != self.evidence_document.organization_id:
-                raise ValidationError(
-                    {
-                        "evidence_document": (
-                            "Evidence must belong to the same workspace as the bid."
-                        )
-                    }
+                errors["evidence_document"] = (
+                    "Evidence must belong to the same workspace as the bid."
                 )
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self):
         return f"Bid {self.bid_id} — {self.requirement_id}"
