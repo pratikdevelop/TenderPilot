@@ -2,7 +2,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.text import get_valid_filename
 
-from .models import Organization, OrganizationMembership
+from .models import CompanyDocument, Organization, OrganizationMembership
 
 
 class OrganizationForm(forms.ModelForm):
