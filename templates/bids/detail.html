@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Bid · {{ bid.tender.title|truncatechars:55 }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><a href="{% url 'workspace_bid_list' workspace.pk %}">Bid workspace</a><span>/</span><span class="current">Bid details</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Bid workspace · {{ workspace.name }}</p><h1>{{ bid.tender.title }}</h1><p class="subtitle">{{ bid.tender.authority|default:bid.tender.department|default:"Issuing authority not listed" }} · {{ bid.tender.source_reference }}</p></div>
+  <div class="button-row">
+    {% if bid.decision == "bid" %}<span class="badge badge-green">Decision: Bid</span>{% elif bid.decision == "no_bid" %}<span class="badge badge-red">Decision: No bid</span>{% else %}<span class="badge badge-neutral">Decision pending</span>{% endif %}
+    <a class="button-secondary" href="{% url 'workspace_tender_detail' workspace.pk bid.tender_id %}">View tender ↗</a>
+  </div>
+</div>
+
+<div class="detail-layout">
+  <div class="detail-main">
+    <section class="card">
+      <div class="card-header"><div><h2>Bid details</h2><p class="small-muted">{% if can_edit %}Keep the decision and pipeline stage up to date for your team.{% else %}You have read-only access to this bid workspace.{% endif %}</p></div>
+        {% if bid.status == "submitted" or bid.status == "awarded" %}<span class="badge badge-green">{{ bid.get_status_display }}</span>{% elif bid.status == "lost" or bid.status == "withdrawn" %}<span class="badge badge-red">{{ bid.get_status_display }}</span>{% else %}<span class="badge badge-blue">{{ bid.get_status_display }}</span>{% endif %}
+      </div>
+      {% if can_edit %}
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            {% for field in form %}
+              <div class="form-field {% if field.name == 'decision_notes' %}form-field-wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+                {{ field.errors }}
+              </div>
+            {% endfor %}
+          </div>
+          <div class="form-actions"><button type="submit" class="button">Save changes →</button><span class="small-muted">Only members, admins and owners can edit.</span></div>
+        </form>
+      {% else %}
+        <dl class="detail-list">
+          <div class="detail-row"><dt>Decision</dt><dd>{{ bid.get_decision_display }}</dd></div>
+          <div class="detail-row"><dt>Pipeline stage</dt><dd>{{ bid.get_status_display }}</dd></div>
+          <div class="detail-row"><dt>Internal reference</dt><dd>{{ bid.internal_reference|default:"Not set" }}</dd></div>
+          <div class="detail-row"><dt>Proposed amount</dt><dd>{% if bid.bid_amount %}₹{{ bid.bid_amount|floatformat:2 }}{% else %}Not set{% endif %}</dd></div>
+          <div class="detail-row"><dt>Internal notes</dt><dd>{{ bid.decision_notes|default:"No notes added"|linebreaksbr }}</dd></div>
+        </dl>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><div><h2>Compliance checklist</h2><p class="small-muted">Requirements linked to this bid.</p></div><span class="badge badge-neutral">{{ compliance_items|length }} tracked</span></div>
+      <div class="requirement-list">
+        {% for item in compliance_items %}
+          <div class="requirement-item"><span class="requirement-dot">{% if item.human_verified %}✓{% else %}•{% endif %}</span><div class="requirement-copy"><small>{{ item.requirement.get_category_display }} · {{ item.get_status_display }}{% if item.human_verified %} · Human verified{% endif %}</small><p>{{ item.requirement.description }}</p></div></div>
+        {% empty %}<p class="small-muted">No compliance items have been added to this bid yet. The extracted tender requirements are shown alongside the source notice.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+  <aside class="detail-side">
+    <section class="card">
+      <p class="eyebrow">Bid record</p><h2>Workspace information</h2>
+      <dl class="detail-list" style="margin-top:1rem">
+        <div class="detail-row"><dt>Created by</dt><dd>{{ bid.created_by.get_full_name|default:bid.created_by.email|default:bid.created_by.username }}</dd></div>
+        <div class="detail-row"><dt>Created</dt><dd>{{ bid.created_at|date:"M j, Y" }}</dd></div>
+        <div class="detail-row"><dt>Last updated</dt><dd>{{ bid.updated_at|date:"M j, Y · H:i" }}</dd></div>
+        <div class="detail-row"><dt>Role</dt><dd>{{ role|title }}</dd></div>
+        <div class="detail-row"><dt>Internal reference</dt><dd>{{ bid.internal_reference|default:"Not set" }}</dd></div>
+      </dl>
+    </section>
+    <section class="card">
+      <p class="eyebrow">Tender deadline</p>
+      <h2>{% if bid.tender.submission_deadline %}{{ bid.tender.submission_deadline|date:"M j, Y" }}{% else %}Not listed{% endif %}</h2>
+      <p class="small-muted">{% if bid.tender.submission_deadline %}{{ bid.tender.submission_deadline|date:"H:i" }} local time. Confirm the deadline in the official tender notice before submission.{% else %}The source record does not include a submission deadline. Check the original notice.{% endif %}</p>
+      <a class="button-secondary" href="{{ bid.tender.source_url }}" target="_blank" rel="noopener noreferrer">Open original notice ↗</a>
+    </section>
+    <section class="card" style="background:#f2f8f5">
+      <h3>Keep your record current</h3>
+      <p class="small-muted">Update the bid decision and pipeline stage as your team reviews eligibility, documents, approvals and submission readiness.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,35 +1,49 @@
-# Organization workspaces
+# Organization workspaces and bid management
 
-The deployment branch provides a Django-backed organization workspace and team-access flow.
+TenderPilot's deployment branch provides a workspace-first application for managing tender opportunities and organization-owned bid work.
 
-## Workspace ownership
+## Workspace ownership and identity
 
 - A workspace is owned by one existing Django User through Organization.owner.
 - Creating a workspace also creates an OrganizationMembership with the owner role.
-- Migration 0003_organization_membership_invitation backfills owner memberships for workspaces that existed before this feature.
+- Migration 0003_organization_membership_invitation backfills owner memberships for workspaces that existed before the workspace feature.
 - Existing foreign keys such as Bid.created_by and Organization.owner remain attached to the same Django user rows.
+- Supabase Auth remains the sign-in provider. SupabaseIdentity maps a verified Supabase UUID to the existing Django User row; workspace and bid foreign keys continue to reference Django users.
 
 ## Roles
 
-| Role | Workspace access | Team administration | Bid and compliance data |
+| Role | Workspace access | Team administration | Bid workspace |
 | --- | --- | --- | --- |
-| Owner | View workspace | Full team administration | View, create, edit and delete |
-| Admin | View workspace | Invite/manage members and viewers | View, create, edit and delete |
-| Member | View workspace | No team administration | View, create and edit |
-| Viewer | View workspace | No team administration | View only |
+| Owner | View | Invite and manage team | View, create, edit |
+| Admin | View | Invite/manage members and viewers | View, create, edit |
+| Member | View | No team administration | View, create, edit |
+| Viewer | View | No team administration | View only |
+
+Generic Django admin delete permissions remain limited to owners/admins for organization-owned records. The bid web flow deliberately has no delete action.
+
+## Tender and bid workflow
+
+- Tender, TenderDocument and TenderRequirement are shared procurement-source records. They are not partitioned by organization.
+- Signed-in users must enter a workspace they belong to before browsing its tender library.
+- The tender library supports keyword search across title, authority, department, location and source reference, plus source, status and deadline filters. Results are paginated.
+- Tender detail shows source metadata, extracted requirements and linked source documents. The source notice opens in a separate tab.
+- Owners, admins and members can start a bid workspace from an open tender. Viewers can browse but cannot create or edit bids.
+- Starting a bid is duplicate-safe: each organization can have one Bid per Tender, enforced by the existing unique database constraint.
+- Bid workspaces are private to their organization. The bid pipeline supports search, decision and stage filters, plus pagination.
+- Bid details allow authorized members to update the go/no-go decision, pipeline stage, internal reference, proposed amount and internal notes. The creator and timestamps are server-controlled.
+- Closed or past-deadline tenders cannot start new bids. Existing bid records remain accessible to their workspace members.
 
 ## Data isolation and access rules
 
-- Tender, TenderDocument and TenderRequirement are shared procurement-source records. They are not partitioned by workspace. Tender administration remains platform/staff-managed; a public tender catalogue is a separate feature.
-- Bid records are private to their organization. A user's bid queryset must be filtered through apps.organizations.access.organizations_for_user or filter_by_user_workspaces.
+- Bid records are filtered through apps.organizations.access.organizations_for_user or filter_by_user_workspaces before a user-supplied record ID is opened.
+- Tender records remain shared; opening a tender still requires access to the workspace in the URL.
 - ComplianceItem records inherit their workspace from bid__organization. Their admin queryset and bid/evidence-document choices are scoped to workspaces the current user can write to.
+- A ComplianceItem's evidence document must belong to the same organization as its bid, and its requirement must belong to the bid's tender.
 - CompanyDocument records are scoped to their organization. Only owners and admins can add, edit or delete company documents; all workspace members can view them.
-- Django admin uses WorkspaceScopedAdminMixin for organization-owned records. A regular staff user sees only workspaces where they have a membership; Django superusers retain platform-operator access.
-- Organization profile and team records are also filtered to the current user's workspaces. Memberships and invitations remain managed through the workspace UI, not through generic admin edits.
-- When implementing a new view, API endpoint, task or export, scope the base queryset before looking up a user-supplied record ID. Never fetch a Bid or ComplianceItem globally and rely only on hiding its link in the UI.
-- When creating or moving a Bid, verify the acting user can write to the selected organization. A ComplianceItem's evidence document must belong to the same workspace as its bid, and its requirement must belong to the bid's tender.
-
-The current project does not yet expose bid/tender CRUD pages or API endpoints; the safeguards in this milestone protect the existing admin interface and provide reusable helpers for those future routes. These are application-level safeguards, not a claim of PostgreSQL row-level security.
+- Django admin uses WorkspaceScopedAdminMixin for organization-owned records. Regular staff users see only workspaces where they have the relevant membership role; Django superusers retain platform-operator access.
+- Memberships and invitations remain managed through the workspace UI, not through generic admin edits. Invitation records in admin are only visible in workspaces where the user is an owner/admin.
+- When implementing a new API, background task, export or file-serving endpoint, apply the same workspace scope before fetching a record. Hiding an unlinked record in the UI is not an access control.
+- These are Django application-level safeguards. They are not PostgreSQL row-level security policies.
 
 ## Invitations
 
@@ -42,19 +56,28 @@ The current project does not yet expose bid/tender CRUD pages or API endpoints; 
 
 ## Local setup
 
-After pulling the deployment branch, activate the project virtual environment and apply migrations:
+After pulling the deployment branch, activate the project virtual environment:
 
-    python manage.py migrate
     python manage.py check
+    pytest
     python manage.py runserver
 
-Open /workspaces/ after signing in. The dashboard also links to the workspace list.
+No new database migration is required for the tender and bid workflow screens in this milestone. The existing migrations for workspace membership and invitations still need to be applied on a database that has not already received them:
 
-## Routes
+    python manage.py migrate
+
+Sign in through Supabase Auth, create or open a workspace, then use the workspace navigation to open the tender library or bid pipeline.
+
+## Workspace routes
 
 - /workspaces/ — list and create workspaces
-- /workspaces/<workspace-id>/ — workspace profile and team
+- /workspaces/<workspace-id>/ — workspace overview, profile and team
+- /workspaces/<workspace-id>/tenders/ — shared tender library scoped to a workspace session
+- /workspaces/<workspace-id>/tenders/<tender-id>/ — tender detail and extracted requirements
+- /workspaces/<workspace-id>/tenders/<tender-id>/start-bid/ — start or open the organization's bid (POST)
+- /workspaces/<workspace-id>/bids/ — organization-owned bid pipeline
+- /workspaces/<workspace-id>/bids/<bid-id>/ — bid details and editable decision fields
 - /workspaces/<workspace-id>/invite/ — create and email a team invitation (POST)
 - /workspaces/invitations/<token>/accept/ — view and accept a matching invitation (GET/POST)
 
-All workspace routes require Django session authentication. Workspace detail access is restricted to the owner and recorded members.
+All workspace routes require Django session authentication. Workspace and bid access is restricted to the owner and recorded members, with write actions restricted by workspace role.

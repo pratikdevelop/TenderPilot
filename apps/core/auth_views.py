@@ -5,11 +5,18 @@ from django.conf import settings
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
+
+from apps.bids.models import Bid
+from apps.organizations.access import organizations_for_user
+from apps.organizations.models import OrganizationMembership
+from apps.tenders.models import Tender
 
 from .supabase_auth import (
     EmailNotVerified,
@@ -37,7 +44,47 @@ def home(request):
 
 @login_required(login_url="auth_login")
 def dashboard(request):
-    return render(request, "dashboard.html", _template_context())
+    now = timezone.now()
+    workspaces = (
+        organizations_for_user(request.user)
+        .annotate(
+            bid_count=Count("bids", distinct=True),
+            member_count=Count("memberships", distinct=True),
+        )
+        .order_by("name")
+    )
+    workspace_ids = workspaces.values("pk")
+    recent_bids = (
+        Bid.objects.filter(organization_id__in=workspace_ids)
+        .select_related("organization", "tender")
+        .order_by("-updated_at")[:6]
+    )
+    open_tenders = Tender.objects.filter(
+        status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
+    ).filter(
+        Q(submission_deadline__isnull=True) | Q(submission_deadline__gt=now)
+    ).order_by("submission_deadline", "-created_at")[:5]
+    return render(
+        request,
+        "dashboard.html",
+        {
+            **_template_context(),
+            "active_nav": "overview",
+            "workspaces": workspaces,
+            "workspace_count": workspaces.count(),
+            "bid_count": Bid.objects.filter(organization_id__in=workspace_ids).count(),
+            "team_member_count": OrganizationMembership.objects.filter(
+                organization_id__in=workspace_ids
+            ).count(),
+            "recent_bids": recent_bids,
+            "open_tenders": open_tenders,
+            "open_tender_count": Tender.objects.filter(
+                status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
+            ).filter(
+                Q(submission_deadline__isnull=True) | Q(submission_deadline__gt=now)
+            ).count(),
+        },
+    )
 
 
 @never_cache

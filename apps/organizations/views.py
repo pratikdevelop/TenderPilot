@@ -70,6 +70,7 @@ def _workspace_list_context(request, form=None):
     return {
         "organizations": organizations,
         "form": form or OrganizationForm(),
+        "active_nav": "workspaces",
     }
 
 
@@ -129,7 +130,17 @@ def workspace_detail(request, pk):
 
     context = {
         "organization": organization,
+        "workspace": organization,
         "role": role,
+        "active_nav": "workspace",
+        "bid_count": organization.bids.count(),
+        "active_bid_count": organization.bids.filter(
+            status__in=("draft", "in_progress", "internal_review", "approved")
+        ).count(),
+        "member_count": organization.memberships.count(),
+        "pending_invitation_count": organization.invitations.filter(
+            accepted_at__isnull=True, expires_at__gt=timezone.now()
+        ).count(),
         "can_manage": can_manage,
         "memberships": organization.memberships.select_related("user", "invited_by"),
         "invitations": (

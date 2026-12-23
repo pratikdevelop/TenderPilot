@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Bid workspace · {{ workspace.name }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><span class="current">Bid workspace</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Private to {{ workspace.name }}</p><h1>Bid workspace</h1><p class="subtitle">A focused view of every tender your company is considering, preparing, submitting or tracking.</p></div>
+  <a class="button" href="{% url 'workspace_tender_list' workspace.pk %}">Find a tender <span>→</span></a>
+</div>
+<div class="metric-grid" style="grid-template-columns:repeat(2,minmax(0,180px));margin-top:0">
+  <article class="metric-card"><div class="metric-label">Total bids</div><strong class="metric-value">{{ total_bids }}</strong><span class="metric-foot">Matching your filters</span></article>
+  <article class="metric-card"><div class="metric-label">Your access</div><strong class="metric-value" style="font-size:1.25rem;margin-top:.82rem">{{ role|title }}</strong><span class="metric-foot">{% if can_edit %}Can update bid workspaces{% else %}Read-only access{% endif %}</span></article>
+</div>
+<form class="toolbar" method="get">
+  <div class="search-form"><div class="search-wrap"><span aria-hidden="true">⌕</span><input type="search" name="q" value="{{ query }}" placeholder="Search tender or internal reference" aria-label="Search bids"></div><button class="button" type="submit">Search</button></div>
+  <select class="filter-select" name="status" aria-label="Filter by pipeline stage"><option value="">All stages</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select class="filter-select" name="decision" aria-label="Filter by decision"><option value="">All decisions</option>{% for value,label in decision_choices %}<option value="{{ value }}" {% if decision_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+</form>
+<section class="card">
+  <div class="card-header"><div><h2>All bid workspaces</h2><p class="small-muted">Private records belonging to this organization only.</p></div><span class="badge badge-neutral">{{ total_bids }} records</span></div>
+  {% if page_obj.object_list %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Opportunity</th><th>Decision</th><th>Stage</th><th>Deadline</th><th>Last updated</th><th></th></tr></thead>
+        <tbody>
+          {% for bid in page_obj %}
+            <tr>
+              <td><div class="primary-cell"><a href="{% url 'workspace_bid_detail' workspace.pk bid.pk %}">{{ bid.tender.title|truncatechars:64 }}</a><small>{{ bid.tender.source_reference }}{% if bid.internal_reference %} · {{ bid.internal_reference }}{% endif %}</small></div></td>
+              <td>{% if bid.decision == "bid" %}<span class="badge badge-green">Bid</span>{% elif bid.decision == "no_bid" %}<span class="badge badge-red">No bid</span>{% else %}<span class="badge badge-neutral">Undecided</span>{% endif %}</td>
+              <td>{% if bid.status == "submitted" or bid.status == "awarded" %}<span class="badge badge-green">{{ bid.get_status_display }}</span>{% elif bid.status == "lost" or bid.status == "withdrawn" %}<span class="badge badge-red">{{ bid.get_status_display }}</span>{% else %}<span class="badge badge-blue">{{ bid.get_status_display }}</span>{% endif %}</td>
+              <td class="small-muted">{% if bid.tender.submission_deadline %}{{ bid.tender.submission_deadline|date:"M j, Y" }}{% else %}—{% endif %}</td>
+              <td class="small-muted">{{ bid.updated_at|date:"M j, Y" }}</td>
+              <td><a class="button-quiet" href="{% url 'workspace_bid_detail' workspace.pk bid.pk %}">Open →</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination"><span>Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ total_bids }}</span><div class="pagination-links">{% if page_obj.has_previous %}<a href="?q={{ query|urlencode }}&status={{ status_filter }}&decision={{ decision_filter }}&page={{ page_obj.previous_page_number }}">← Previous</a>{% else %}<span class="disabled">← Previous</span>{% endif %}{% if page_obj.has_next %}<a href="?q={{ query|urlencode }}&status={{ status_filter }}&decision={{ decision_filter }}&page={{ page_obj.next_page_number }}">Next →</a>{% else %}<span class="disabled">Next →</span>{% endif %}</div></div>
+  {% else %}
+    <div class="empty-state"><span class="empty-icon">▤</span><h2>{% if query or status_filter or decision_filter %}No bids match your filters{% else %}Your bid pipeline starts here{% endif %}</h2><p>{% if query or status_filter or decision_filter %}Try another search or clear the filters to see all workspace bids.{% else %}Browse the shared tender library, review an opportunity and start a private bid workspace for this company.{% endif %}</p><a class="button" href="{% url 'workspace_tender_list' workspace.pk %}">Explore tender library →</a></div>
+  {% endif %}
+</section>
+{% endblock %}

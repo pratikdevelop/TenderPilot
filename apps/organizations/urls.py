@@ -1,10 +1,30 @@
 from django.urls import path
 
+from apps.bids import views as bid_views
+from apps.tenders import views as tender_views
+
 from . import views
 
 urlpatterns = [
     path("", views.workspace_list, name="workspace_list"),
     path("<int:pk>/", views.workspace_detail, name="workspace_detail"),
+    path("<int:pk>/tenders/", tender_views.tender_list, name="workspace_tender_list"),
+    path(
+        "<int:pk>/tenders/<int:tender_id>/",
+        tender_views.tender_detail,
+        name="workspace_tender_detail",
+    ),
+    path(
+        "<int:pk>/tenders/<int:tender_id>/start-bid/",
+        bid_views.start_bid,
+        name="workspace_start_bid",
+    ),
+    path("<int:pk>/bids/", bid_views.bid_list, name="workspace_bid_list"),
+    path(
+        "<int:pk>/bids/<int:bid_id>/",
+        bid_views.bid_detail,
+        name="workspace_bid_detail",
+    ),
     path("<int:pk>/invite/", views.invite_member, name="workspace_invite"),
     path(
         "<int:pk>/members/<int:membership_id>/role/",

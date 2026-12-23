@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ tender.title|truncatechars:55 }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><a href="{% url 'workspace_tender_list' workspace.pk %}">Tender library</a><span>/</span><span class="current">Tender detail</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">{{ tender.get_source_display }} · {{ tender.source_reference }}</p><h1>{{ tender.title }}</h1><p class="subtitle">{{ tender.authority|default:tender.department|default:"Issuing authority not listed" }}{% if tender.location %} · {{ tender.location }}{% endif %}</p></div>
+  <div class="button-row">
+    {% if existing_bid %}<a class="button" href="{% url 'workspace_bid_detail' workspace.pk existing_bid.pk %}">Open bid workspace →</a>
+    {% elif can_start_bid and tender_is_open %}
+      <form method="post" action="{% url 'workspace_start_bid' workspace.pk tender.pk %}">{% csrf_token %}<button type="submit" class="button">Start a bid →</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="detail-layout">
+  <div class="detail-main">
+    <section class="card">
+      <div class="card-header"><div><h2>Opportunity overview</h2><p class="small-muted">Key information from the source record.</p></div>
+        {% if tender.status == "closed" or tender.status == "cancelled" %}<span class="badge badge-red">{{ tender.get_status_display }}</span>{% elif tender.status == "active" or tender.status == "discovered" %}<span class="badge badge-green">{{ tender.get_status_display }}</span>{% else %}<span class="badge badge-amber">{{ tender.get_status_display }}</span>{% endif %}
+      </div>
+      {% if tender.description %}<p class="muted" style="white-space:pre-line">{{ tender.description }}</p>{% else %}<p class="small-muted">A detailed description has not been added to this source record yet. Open the original notice for the complete tender document.</p>{% endif %}
+      <dl class="detail-list">
+        <div class="detail-row"><dt>Reference</dt><dd>{{ tender.source_reference }}</dd></div>
+        <div class="detail-row"><dt>Issuing authority</dt><dd>{{ tender.authority|default:"Not listed" }}</dd></div>
+        <div class="detail-row"><dt>Department</dt><dd>{{ tender.department|default:"Not listed" }}</dd></div>
+        <div class="detail-row"><dt>Location</dt><dd>{{ tender.location|default:"Not listed" }}</dd></div>
+        <div class="detail-row"><dt>Estimated value</dt><dd>{% if tender.estimated_value %}₹{{ tender.estimated_value|floatformat:2 }}{% else %}Not disclosed{% endif %}</dd></div>
+        <div class="detail-row"><dt>Published</dt><dd>{{ tender.published_at|date:"M j, Y"|default:"Not listed" }}</dd></div>
+        <div class="detail-row"><dt>Submission deadline</dt><dd>{% if tender.submission_deadline %}{{ tender.submission_deadline|date:"M j, Y · H:i" }}{% else %}Not listed{% endif %}</dd></div>
+      </dl>
+      <div style="margin-top:1rem"><a class="button-secondary" href="{{ tender.source_url }}" target="_blank" rel="noopener noreferrer">Open original notice ↗</a></div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><div><h2>Requirements</h2><p class="small-muted">Extracted tender clauses and eligibility checks.</p></div><span class="badge badge-neutral">{{ requirements|length }} items</span></div>
+      <div class="requirement-list">
+        {% for requirement in requirements %}
+          <div class="requirement-item"><span class="requirement-dot">{% if requirement.mandatory %}!{% else %}✓{% endif %}</span><div class="requirement-copy"><small>{{ requirement.get_category_display }}{% if requirement.clause_reference %} · {{ requirement.clause_reference }}{% endif %}{% if requirement.mandatory %} · Mandatory{% else %} · Optional{% endif %}</small><p>{{ requirement.description }}</p></div></div>
+        {% empty %}<p class="small-muted">No structured requirements have been extracted for this tender yet. Review the original documents before making a bid decision.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="card">
+      <p class="eyebrow">Your workspace</p><h2>Take the next step</h2>
+      {% if existing_bid %}
+        <p class="small-muted">Your team has already started a bid workspace for this opportunity.</p>
+        <div class="detail-row"><dt>Pipeline stage</dt><dd>{{ existing_bid.get_status_display }}</dd></div>
+        <div class="detail-row"><dt>Decision</dt><dd>{{ existing_bid.get_decision_display }}</dd></div>
+        <a class="button" style="width:100%;margin-top:1rem" href="{% url 'workspace_bid_detail' workspace.pk existing_bid.pk %}">Continue bid →</a>
+      {% elif not tender_is_open %}
+        <div class="notice warning">This tender is closed or its submission deadline has passed. A new bid workspace cannot be started.</div>
+      {% elif can_start_bid %}
+        <p class="small-muted">Create a private bid workspace for {{ workspace.name }}. Your team can then record its go/no-go decision and manage the pipeline.</p>
+        <form method="post" action="{% url 'workspace_start_bid' workspace.pk tender.pk %}">{% csrf_token %}<button type="submit" class="button" style="width:100%">Start a bid workspace →</button></form>
+      {% else %}
+        <p class="small-muted">You have read-only access. Ask a workspace owner or admin to start a bid workspace.</p>
+        <span class="badge badge-neutral">Viewer access</span>
+      {% endif %}
+    </section>
+    <section class="card">
+      <div class="card-header"><div><h2>Source documents</h2><p class="small-muted">Files linked to this tender.</p></div><span class="badge badge-neutral">{{ documents|length }}</span></div>
+      {% for document in documents %}
+        <div class="member-row"><div class="member-ident"><strong>{{ document.title }}</strong><span>{{ document.page_count|default:"—" }} pages · {{ document.get_extraction_status_display|default:document.extraction_status }}</span></div>{% if document.source_url %}<a class="button-quiet" href="{{ document.source_url }}" target="_blank" rel="noopener noreferrer">Open ↗</a>{% endif %}</div>
+      {% empty %}<p class="small-muted">No documents have been attached to this tender record yet. Check the original notice for downloadable files.</p>{% endfor %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

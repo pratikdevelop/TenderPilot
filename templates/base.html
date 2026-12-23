@@ -4,89 +4,91 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}TenderPilot{% endblock %}</title>
-  <style>
-    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #17212b; background: #f5f7fa; }
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; }
-    a { color: #1769aa; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem max(1.25rem, calc((100% - 1040px)/2)); background: white; border-bottom: 1px solid #e3e8ef; }
-    .brand { color: #142638; font-weight: 750; letter-spacing: -.03em; font-size: 1.2rem; }
-    nav { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-    main { width: min(100% - 2rem, 1040px); margin: 3rem auto; }
-    .panel { width: min(100%, 460px); margin: 0 auto; background: white; border: 1px solid #e3e8ef; border-radius: 16px; padding: 2rem; box-shadow: 0 8px 30px rgba(16,35,56,.05); }
-    h1 { margin: 0 0 .5rem; font-size: 1.8rem; letter-spacing: -.04em; }
-    h2 { letter-spacing: -.03em; }
-    .muted { color: #627184; line-height: 1.55; }
-    label { display: block; margin: 1rem 0 .4rem; font-size: .9rem; font-weight: 650; }
-    input { width: 100%; padding: .8rem .9rem; border: 1px solid #cbd5e1; border-radius: 9px; font: inherit; }
-    input:focus { outline: 3px solid rgba(37,113,185,.15); border-color: #2571b9; }
-    button { border: 0; border-radius: 9px; padding: .8rem 1rem; background: #1769aa; color: white; font: inherit; font-weight: 650; cursor: pointer; }
-    button:disabled { opacity: .6; cursor: wait; }
-    .primary { width: 100%; margin-top: 1.3rem; }
-    .links { display: flex; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin-top: 1.2rem; font-size: .92rem; }
-    [data-auth-message] { margin-top: 1rem; padding: .8rem; border-radius: 8px; background: #eef4fa; color: #24405b; line-height: 1.5; }
-    [data-auth-message][hidden] { display: none; }
-    .warning { background: #fff7e6; color: #7a4f00; padding: .8rem; border-radius: 8px; margin-top: 1rem; }
-    .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 1rem; margin-top: 1.5rem; }
-    .tile { background: white; border: 1px solid #e3e8ef; padding: 1.2rem; border-radius: 12px; min-width: 0; }
-    .section-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
-    .workspace-layout { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.4fr); gap: 1rem; margin-top: 1.5rem; align-items: start; }
-    .workspace-list { display: grid; gap: 1rem; }
-    .workspace-card { display: grid; gap: .7rem; }
-    .workspace-card h2 { margin: 0; }
-    .workspace-card p { margin: .3rem 0; }
-    .role-pill { display: inline-block; border-radius: 99px; background: #edf3f8; color: #38536d; padding: .25rem .65rem; font-size: .78rem; font-weight: 700; }
-    .section-card { margin-top: 1rem; }
-    .member-list, .invitation-row { display: grid; gap: .75rem; }
-    .member-row, .invitation-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; border-top: 1px solid #edf0f4; padding-top: .75rem; flex-wrap: wrap; }
-    .member-ident { display: grid; min-width: 180px; }
-    .member-ident .muted, .invitation-row .muted { font-size: .85rem; }
-    .member-actions { display: flex; align-items: center; gap: .4rem; }
-    select { padding: .55rem .6rem; border: 1px solid #cbd5e1; border-radius: 8px; background: white; font: inherit; }
-    .button-secondary, .button-danger { padding: .55rem .7rem; font-size: .85rem; }
-    .button-secondary { background: #edf2f7; color: #26384a; }
-    .button-danger { background: #fff0ef; color: #9a3127; }
-    .details { display: grid; grid-template-columns: minmax(100px, .65fr) 1.5fr; gap: .5rem .8rem; }
-    .details dt { color: #627184; }
-    .details dd { margin: 0; overflow-wrap: anywhere; }
-    .invite-link-box { margin-top: 1rem; padding: .8rem; border-radius: 10px; background: #f4f7fa; }
-    .invite-link-box input { margin-bottom: .6rem; }
-    .messages { display: grid; gap: .5rem; margin-bottom: 1rem; }
-    .notice { margin: 0; padding: .8rem 1rem; border-radius: 9px; background: #eef4fa; color: #24405b; }
-    .notice.success { background: #edf8f0; color: #215c35; }
-    .notice.error { background: #fff0ef; color: #8a2f27; }
-    .notice.warning { background: #fff7e6; color: #7a4f00; }
-    footer { text-align: center; padding: 2rem 1rem; color: #748296; font-size: .85rem; }
-    form.inline { display: inline; }
-    form.inline button { padding: .45rem .7rem; font-size: .9rem; background: #edf2f7; color: #26384a; }
-    @media (max-width: 520px) { header { align-items: flex-start; flex-direction: column; } main { margin: 1.5rem auto; } .panel { padding: 1.4rem; } }
-  </style>
+  <meta name="theme-color" content="#0c6b60">
+  <title>{% block title %}TenderPilot · Tender intelligence, clearly managed{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/tenderpilot.css' %}">
+  {% block extra_head %}{% endblock %}
 </head>
 <body data-auth-page="{{ auth_mode|default:'app' }}">
-<header>
-  <a class="brand" href="/">TenderPilot</a>
-  <nav>
+<header class="topbar">
+  <div class="button-row">
     {% if request.user.is_authenticated %}
-      <a href="{% url 'workspace_list' %}">Workspaces</a>
-      <span class="muted">{{ request.user.email }}</span>
-      <form class="inline" data-auth-logout>{% csrf_token %}<button type="submit">Sign out</button></form>
-    {% else %}
-      <a href="{% url 'auth_login' %}">Sign in</a>
-      <a href="{% url 'auth_signup' %}">Create account</a>
+      <button type="button" class="mobile-menu" data-nav-toggle aria-label="Toggle navigation">☰</button>
     {% endif %}
-  </nav>
+    <a class="brand" href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'auth_login' %}{% endif %}">
+      <span class="brand-mark">T</span><span>TenderPilot</span>
+    </a>
+  </div>
+  <div class="topbar-right">
+    {% if request.user.is_authenticated %}
+      <a class="top-link" href="{% url 'dashboard' %}">Overview</a>
+      <a class="top-link" href="{% url 'workspace_list' %}">Workspaces</a>
+      <span class="user-chip"><span class="avatar-dot">{{ request.user.first_name|default:request.user.email|slice:":1"|upper }}</span><span>{{ request.user.first_name|default:request.user.email }}</span></span>
+      <form class="logout-form" data-auth-logout>{% csrf_token %}<button type="submit">Sign out</button></form>
+    {% else %}
+      <a class="top-link" href="{% url 'auth_login' %}">Sign in</a>
+      <a class="button" href="{% url 'auth_signup' %}">Create account</a>
+    {% endif %}
+  </div>
 </header>
-<main>
-  {% if messages %}
-    <div class="messages">
-      {% for message in messages %}<p class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+{% if request.user.is_authenticated %}
+<div class="app-frame">
+  <aside class="sidebar" aria-label="Main navigation">
+    {% if workspace %}
+      <div class="sidebar-kicker">Current workspace</div>
+      <a class="workspace-switcher" href="{% url 'workspace_list' %}">
+        <span class="workspace-avatar">{{ workspace.name|slice:":1"|upper }}</span>
+        <span class="workspace-switcher-copy"><strong>{{ workspace.name }}</strong><small>{{ role|default:"Workspace" }} · Switch workspace</small></span>
+        <span class="workspace-switcher-caret">⌄</span>
+      </a>
+      <div class="sidebar-kicker">Workspace</div>
+      <nav class="nav-group">
+        <a class="nav-link {% if active_nav == 'workspace' %}active{% endif %}" href="{% url 'workspace_detail' workspace.pk %}"><span class="nav-symbol">⌂</span>Overview</a>
+        <a class="nav-link {% if active_nav == 'tenders' %}active{% endif %}" href="{% url 'workspace_tender_list' workspace.pk %}"><span class="nav-symbol">◫</span>Tender library</a>
+        <a class="nav-link {% if active_nav == 'bids' %}active{% endif %}" href="{% url 'workspace_bid_list' workspace.pk %}"><span class="nav-symbol">▤</span>Bid workspace</a>
+        <a class="nav-link {% if active_nav == 'team' %}active{% endif %}" href="{% url 'workspace_detail' workspace.pk %}#team"><span class="nav-symbol">♧</span>Team & access</a>
+      </nav>
+      <div class="sidebar-kicker" style="margin-top:1.45rem">Account</div>
+    {% else %}
+      <div class="sidebar-kicker">Workspace</div>
+    {% endif %}
+    <nav class="nav-group">
+      <a class="nav-link {% if active_nav == 'overview' %}active{% endif %}" href="{% url 'dashboard' %}"><span class="nav-symbol">▦</span>Overview</a>
+      <a class="nav-link {% if active_nav == 'workspaces' %}active{% endif %}" href="{% url 'workspace_list' %}"><span class="nav-symbol">▣</span>All workspaces</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <strong>Built for better bids.</strong>
+      <p>Discover opportunities, align your team and keep every submission moving.</p>
     </div>
-  {% endif %}
-  {% block content %}{% endblock %}
-</main>
-<footer>TenderPilot · AI-assisted tender intelligence and bid management</footer>
+  </aside>
+  <main class="main-area"><div class="main-inner">
+{% else %}
+  <main class="main-area"><div class="content-wrap">
+{% endif %}
+    {% if messages %}
+      <div class="alerts" role="status">
+        {% for message in messages %}<p class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </div></main>
+{% if request.user.is_authenticated %}
+</div>
+{% endif %}
+<footer>TenderPilot · A clearer way to pursue the right opportunities.</footer>
+<script>
+  document.querySelector("[data-nav-toggle]")?.addEventListener("click", () => {
+    document.body.classList.toggle("nav-open");
+  });
+  document.querySelector(".main-area")?.addEventListener("click", (event) => {
+    if (document.body.classList.contains("nav-open") && event.target.closest("a")) {
+      document.body.classList.remove("nav-open");
+    }
+  });
+</script>
 {% if supabase_auth_configured %}
 <script>
 window.TENDERPILOT_SUPABASE = {
@@ -96,5 +98,6 @@ window.TENDERPILOT_SUPABASE = {
 </script>
 <script type="module" src="{% static 'js/supabase-auth.js' %}"></script>
 {% endif %}
+{% block extra_scripts %}{% endblock %}
 </body>
 </html>
