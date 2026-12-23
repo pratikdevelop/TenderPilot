@@ -41,7 +41,7 @@ def make_tender(reference="TENDER-001", **kwargs):
     values = {
         "source": Tender.Source.CPPP,
         "source_reference": reference,
-        "title": "Supply of industrial safety equipment",
+        "title": f"Supply of industrial safety equipment {reference}",
         "authority": "Central Procurement Authority",
         "source_url": f"https://example.com/tenders/{reference}",
         "submission_deadline": timezone.now() + timedelta(days=12),
