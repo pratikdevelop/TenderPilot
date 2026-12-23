@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from apps.bids.models import Bid
+from apps.bids.models import Bid, BidActivity
 from apps.organizations.access import (
     BID_WRITE_ROLES,
     WORKSPACE_ADMIN_ROLES,
@@ -24,7 +24,7 @@ class ComplianceItemAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
 
     list_display = ("bid", "requirement", "status", "human_verified", "updated_at")
     list_filter = ("status", "human_verified")
-    readonly_fields = ("verified_by", "verified_at")
+    readonly_fields = ("verified_by", "verified_at", "assigned_to", "assigned_by", "assigned_at")
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         editable_organizations = organizations_for_user(
@@ -49,6 +49,11 @@ class ComplianceItemAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
         return tuple(fields)
 
     def save_model(self, request, obj, form, change):
+        previous = None
+        if change:
+            previous = ComplianceItem.objects.filter(pk=obj.pk).values(
+                "status", "evidence_document_id", "human_verified"
+            ).first()
         can_verify = user_has_workspace_role(
             request.user, obj.bid.organization, WORKSPACE_ADMIN_ROLES
         )
@@ -61,3 +66,27 @@ class ComplianceItemAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
             obj.verified_by = None
             obj.verified_at = None
         super().save_model(request, obj, form, change)
+
+        current = {
+            "status": obj.status,
+            "evidence_document_id": obj.evidence_document_id,
+            "human_verified": obj.human_verified,
+        }
+        if previous is None or any(previous[key] != value for key, value in current.items()):
+            if previous and previous["human_verified"] != current["human_verified"]:
+                event_type = (
+                    BidActivity.EventType.COMPLIANCE_VERIFIED
+                    if current["human_verified"]
+                    else BidActivity.EventType.COMPLIANCE_REOPENED
+                )
+                summary = "Human verification updated in Django admin for a compliance requirement."
+            else:
+                event_type = BidActivity.EventType.COMPLIANCE_UPDATED
+                summary = "Compliance requirement updated in Django admin."
+            BidActivity.objects.create(
+                bid=obj.bid,
+                actor=request.user,
+                event_type=event_type,
+                summary=summary,
+                details={"compliance_item_id": obj.pk, "requirement_id": obj.requirement_id},
+            )
