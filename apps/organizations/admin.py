@@ -97,6 +97,7 @@ class OrganizationMembershipAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
 
 @admin.register(OrganizationInvitation)
 class OrganizationInvitationAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
+    queryset_roles = WORKSPACE_ADMIN_ROLES
     view_roles = WORKSPACE_ADMIN_ROLES
     list_display = (
         "organization",

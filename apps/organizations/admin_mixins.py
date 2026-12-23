@@ -16,6 +16,7 @@ class WorkspaceScopedAdminMixin:
     change_roles = ()
     delete_roles = ()
     organization_fk_name = "organization"
+    queryset_roles = None
 
     def _workspace_for_object(self, obj):
         if obj is None:
@@ -37,10 +38,12 @@ class WorkspaceScopedAdminMixin:
         queryset = super().get_queryset(request)
         if self.workspace_lookup == "__self__":
             return queryset.filter(
-                pk__in=organizations_for_user(request.user).values("pk")
+                pk__in=organizations_for_user(
+                    request.user, roles=self.queryset_roles
+                ).values("pk")
             )
         return filter_by_user_workspaces(
-            queryset, request.user, self.workspace_lookup
+            queryset, request.user, self.workspace_lookup, roles=self.queryset_roles
         )
 
     def has_module_permission(self, request):
