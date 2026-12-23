@@ -48,7 +48,8 @@ jobs:
           DJANGO_DEBUG: "false"
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
           DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
-          DJANGO_HSTS_PRELOAD: "true"
+          SUPABASE_URL: https://ci-project.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
           DB_ENGINE: postgresql
           POSTGRES_DB: tenderpilot_ci
           POSTGRES_USER: tenderpilot
@@ -81,6 +82,8 @@ jobs:
           POSTGRES_PASSWORD: ci-postgres-password
           POSTGRES_HOST: 127.0.0.1
           POSTGRES_SSLMODE: disable
+          SUPABASE_URL: https://ci-project.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: uv run python manage.py migrate --noinput
       - name: Test
         env:

@@ -4,12 +4,18 @@ from pathlib import Path
 
 from decouple import Csv, config
 
+from apps.core.production import production_configuration_errors
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = config("DJANGO_DEBUG", default=False, cast=bool)
 SECRET_KEY = config("DJANGO_SECRET_KEY", default="")
 if DEBUG and not SECRET_KEY:
     SECRET_KEY = "django-insecure-local-development-only-change-me"
-if not DEBUG and (not SECRET_KEY or SECRET_KEY.startswith("django-insecure-")):
+if not DEBUG and (
+    not SECRET_KEY
+    or SECRET_KEY.startswith("django-insecure-")
+    or len(SECRET_KEY) < 50
+):
     raise RuntimeError("Set a strong DJANGO_SECRET_KEY in production.")
 
 ALLOWED_HOSTS = config(
@@ -190,8 +196,29 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     CSRF_TRUSTED_ORIGINS = config("DJANGO_CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
     SECURE_HSTS_SECONDS = config("DJANGO_HSTS_SECONDS", default=31_536_000, cast=int)
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
+        "DJANGO_HSTS_INCLUDE_SUBDOMAINS", default=False, cast=bool
+    )
     SECURE_HSTS_PRELOAD = config("DJANGO_HSTS_PRELOAD", default=False, cast=bool)
+
+    _production_errors = production_configuration_errors({
+        "SECRET_KEY": SECRET_KEY,
+        "ALLOWED_HOSTS": ALLOWED_HOSTS,
+        "CSRF_TRUSTED_ORIGINS": CSRF_TRUSTED_ORIGINS,
+        "SUPABASE_URL": SUPABASE_URL,
+        "SUPABASE_PUBLISHABLE_KEY": SUPABASE_PUBLISHABLE_KEY,
+        "SUPABASE_REQUIRE_EMAIL_VERIFICATION": SUPABASE_REQUIRE_EMAIL_VERIFICATION,
+        "SUPABASE_AUTH_TIMEOUT": SUPABASE_AUTH_TIMEOUT,
+        "SUPABASE_DJANGO_SESSION_AGE": SUPABASE_DJANGO_SESSION_AGE,
+        "SECURE_SSL_REDIRECT": SECURE_SSL_REDIRECT,
+        "SESSION_COOKIE_SECURE": SESSION_COOKIE_SECURE,
+        "CSRF_COOKIE_SECURE": CSRF_COOKIE_SECURE,
+    })
+    if _production_errors:
+        raise RuntimeError(
+            "Production configuration is incomplete: "
+            + " ".join(_production_errors)
+        )
     SECURE_REDIRECT_EXEMPT = [r"^health/(live|ready)/$"]
 
 LOG_LEVEL = config("LOG_LEVEL", default="INFO")
