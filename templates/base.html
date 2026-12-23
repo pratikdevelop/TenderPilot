@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/tenderpilot.css' %}">
+  {% if debug %}<link rel="stylesheet" href="{{ STATIC_URL }}css/tenderpilot.css">
+  {% else %}<link rel="stylesheet" href="{% static 'css/tenderpilot.css' %}">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
 <body data-auth-page="{{ auth_mode|default:'app' }}">
