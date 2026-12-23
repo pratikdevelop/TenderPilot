@@ -225,7 +225,7 @@ supabase.auth.onAuthStateChange((event, session) => {
 
 async function syncExistingBrowserSession() {
   const page = document.body.dataset.authPage;
-  if (page === "callback") return;
+  if (page === "callback" || document.body.dataset.djangoAuthenticated === "true") return;
   try {
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;

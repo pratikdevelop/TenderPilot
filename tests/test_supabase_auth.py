@@ -344,4 +344,5 @@ def test_shared_workspace_layout_always_loads_supabase_session_controls():
     assert response.status_code == 200
     assert b"window.TENDERPILOT_SUPABASE" in response.content
     assert b"/static/js/supabase-auth.js" in response.content
+    assert b'data-django-authenticated="true"' in response.content
     assert b"data-auth-logout" in response.content

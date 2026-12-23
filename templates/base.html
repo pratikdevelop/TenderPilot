@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="{% static 'css/tenderpilot.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
-<body data-auth-page="{{ auth_mode|default:'app' }}">
+<body data-auth-page="{{ auth_mode|default:'app' }}" data-django-authenticated="{{ request.user.is_authenticated|yesno:'true,false' }}">
 <header class="topbar">
   <div class="button-row">
     {% if request.user.is_authenticated %}
