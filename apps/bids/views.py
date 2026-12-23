@@ -8,23 +8,18 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from apps.compliance.forms import ComplianceItemUpdateForm
+from apps.compliance.forms import ComplianceAssignmentForm, ComplianceItemUpdateForm
 from apps.compliance.models import ComplianceItem
 from apps.organizations.access import (
-    BID_WRITE_ROLES,
-    DOCUMENT_WRITE_ROLES,
-    WORKSPACE_ADMIN_ROLES,
-    WORKSPACE_VIEW_ROLES,
-    filter_by_user_workspaces,
-    organizations_for_user,
-    role_for_user,
-    user_has_workspace_role,
+    BID_WRITE_ROLES, DOCUMENT_WRITE_ROLES, WORKSPACE_ADMIN_ROLES,
+    WORKSPACE_VIEW_ROLES, filter_by_user_workspaces, organizations_for_user,
+    role_for_user, user_has_workspace_role,
 )
 from apps.organizations.forms import CompanyDocumentUploadForm
 from apps.tenders.models import Tender
 
 from .forms import BidUpdateForm
-from .models import Bid
+from .models import Bid, BidActivity
 
 
 def _workspace(user, workspace_id):
@@ -38,83 +33,97 @@ def _bid_for_workspace(user, workspace, bid_id):
     return get_object_or_404(
         filter_by_user_workspaces(
             Bid.objects.select_related("tender", "created_by"),
-            user,
-            roles=WORKSPACE_VIEW_ROLES,
+            user, roles=WORKSPACE_VIEW_ROLES,
         ).filter(organization=workspace),
         pk=bid_id,
     )
 
 
-def _ensure_compliance_items(bid):
-    """Materialize one checklist item for every extracted requirement on this tender."""
+def _record_activity(bid, actor, event_type, summary, details=None):
+    return BidActivity.objects.create(
+        bid=bid, actor=actor, event_type=event_type,
+        summary=summary[:300], details=details or {},
+    )
+
+
+def _user_label(user):
+    if not user:
+        return "Unassigned"
+    return user.get_full_name() or getattr(user, "email", "") or user.get_username()
+
+
+def _requirement_label(item):
+    reference = item.requirement.clause_reference
+    return f"clause {reference}" if reference else "a tender requirement"
+
+
+def _ensure_compliance_items(bid, actor=None):
+    created = 0
     for requirement in bid.tender.requirements.all():
-        ComplianceItem.objects.get_or_create(
-            bid=bid,
-            requirement=requirement,
+        _item, was_created = ComplianceItem.objects.get_or_create(bid=bid, requirement=requirement)
+        created += int(was_created)
+    if created:
+        _record_activity(
+            bid, actor, BidActivity.EventType.CHECKLIST_CREATED,
+            f"Added {created} tender requirement{'s' if created != 1 else ''} to the compliance checklist.",
+            {"created_count": created},
         )
+    return created
 
 
 def _bid_detail_context(
-    request,
-    workspace,
-    bid,
-    bid_form=None,
-    compliance_item_form=None,
-    compliance_item_id=None,
+    request, workspace, bid, bid_form=None, compliance_item_form=None,
+    compliance_item_id=None, assignment_form=None, assignment_item_id=None,
     document_upload_form=None,
 ):
-    _ensure_compliance_items(bid)
+    _ensure_compliance_items(bid, actor=request.user)
     can_edit = user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES)
-    can_verify = user_has_workspace_role(
-        request.user, workspace, WORKSPACE_ADMIN_ROLES
-    )
-    can_upload_documents = user_has_workspace_role(
-        request.user, workspace, DOCUMENT_WRITE_ROLES
-    )
+    can_manage = user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES)
+    can_upload_documents = user_has_workspace_role(request.user, workspace, DOCUMENT_WRITE_ROLES)
 
-    compliance_items = list(
-        bid.compliance_items.select_related(
-            "requirement", "evidence_document", "verified_by"
-        )
-    )
+    compliance_items = list(bid.compliance_items.select_related(
+        "requirement", "evidence_document", "verified_by", "assigned_to", "assigned_by"
+    ))
     for item in compliance_items:
-        if compliance_item_id == item.pk and compliance_item_form is not None:
-            item.update_form = compliance_item_form
-        else:
-            item.update_form = ComplianceItemUpdateForm(
-                instance=item,
-                organization=workspace,
+        item.can_update = can_edit and (
+            can_manage or item.assigned_to_id is None or item.assigned_to_id == request.user.pk
+        )
+        item.update_form = (
+            compliance_item_form
+            if compliance_item_id == item.pk and compliance_item_form is not None
+            else ComplianceItemUpdateForm(instance=item, organization=workspace)
+        )
+        item.assignment_form = (
+            assignment_form
+            if assignment_item_id == item.pk and assignment_form is not None
+            else ComplianceAssignmentForm(
+                organization=workspace, initial={"assigned_to": item.assigned_to_id}
             )
+        )
 
     total = len(compliance_items)
-    satisfied = sum(
-        item.status == ComplianceItem.Status.SATISFIED
-        for item in compliance_items
-    )
+    satisfied = sum(item.status == ComplianceItem.Status.SATISFIED for item in compliance_items)
     verified = sum(item.human_verified for item in compliance_items)
-    documents = list(
-        workspace.documents.select_related("verified_by").order_by("-created_at")[:12]
-    )
+    documents = list(workspace.documents.select_related("verified_by").order_by("-created_at")[:12])
+    activity_page_obj = Paginator(
+        bid.activities.select_related("actor").all(), 12
+    ).get_page(request.GET.get("activity_page"))
 
     return {
-        "workspace": workspace,
-        "organization": workspace,
-        "role": role_for_user(request.user, workspace),
-        "active_nav": "bids",
-        "bid": bid,
-        "form": bid_form or BidUpdateForm(instance=bid),
-        "can_edit": can_edit,
-        "can_verify": can_verify,
+        "workspace": workspace, "organization": workspace,
+        "role": role_for_user(request.user, workspace), "active_nav": "bids",
+        "bid": bid, "form": bid_form or BidUpdateForm(instance=bid),
+        "can_edit": can_edit, "can_manage": can_manage,
+        "can_assign_reviewers": can_manage,
         "can_upload_documents": can_upload_documents,
         "requirements": bid.tender.requirements.all(),
         "compliance_items": compliance_items,
-        "compliance_total": total,
-        "compliance_satisfied": satisfied,
-        "compliance_verified": verified,
-        "compliance_pending": total - verified,
+        "compliance_total": total, "compliance_satisfied": satisfied,
+        "compliance_verified": verified, "compliance_pending": total - verified,
         "compliance_percent": round((satisfied / total) * 100) if total else 0,
         "company_documents": documents,
         "document_upload_form": document_upload_form or CompanyDocumentUploadForm(),
+        "activity_page_obj": activity_page_obj,
     }
 
 
@@ -125,47 +134,32 @@ def bid_list(request, pk):
     query = request.GET.get("q", "").strip()[:160]
     status = request.GET.get("status", "")
     decision = request.GET.get("decision", "")
-
-    bids = Bid.objects.filter(organization=workspace).select_related(
-        "tender", "created_by"
-    )
+    bids = Bid.objects.filter(organization=workspace).select_related("tender", "created_by")
     if query:
         bids = bids.filter(
             Q(tender__title__icontains=query)
             | Q(tender__source_reference__icontains=query)
             | Q(internal_reference__icontains=query)
         )
-    valid_statuses = {value for value, _label in Bid.Status.choices}
-    valid_decisions = {value for value, _label in Bid.Decision.choices}
-    if status in valid_statuses:
+    if status in {value for value, _label in Bid.Status.choices}:
         bids = bids.filter(status=status)
     else:
         status = ""
-    if decision in valid_decisions:
+    if decision in {value for value, _label in Bid.Decision.choices}:
         bids = bids.filter(decision=decision)
     else:
         decision = ""
-
     paginator = Paginator(bids, 12)
     page_obj = paginator.get_page(request.GET.get("page"))
-    return render(
-        request,
-        "bids/list.html",
-        {
-            "workspace": workspace,
-            "organization": workspace,
-            "role": role_for_user(request.user, workspace),
-            "active_nav": "bids",
-            "page_obj": page_obj,
-            "query": query,
-            "status_filter": status,
-            "decision_filter": decision,
-            "status_choices": Bid.Status.choices,
-            "decision_choices": Bid.Decision.choices,
-            "total_bids": paginator.count,
-            "can_edit": user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES),
-        },
-    )
+    return render(request, "bids/list.html", {
+        "workspace": workspace, "organization": workspace,
+        "role": role_for_user(request.user, workspace), "active_nav": "bids",
+        "page_obj": page_obj, "query": query,
+        "status_filter": status, "decision_filter": decision,
+        "status_choices": Bid.Status.choices, "decision_choices": Bid.Decision.choices,
+        "total_bids": paginator.count,
+        "can_edit": user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES),
+    })
 
 
 @login_required(login_url="auth_login")
@@ -174,48 +168,47 @@ def bid_detail(request, pk, bid_id):
     workspace = _workspace(request.user, pk)
     bid = _bid_for_workspace(request.user, workspace, bid_id)
     can_edit = user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES)
-    can_upload_documents = user_has_workspace_role(
-        request.user, workspace, DOCUMENT_WRITE_ROLES
-    )
+    can_manage = user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES)
+    can_upload_documents = user_has_workspace_role(request.user, workspace, DOCUMENT_WRITE_ROLES)
 
     if request.method == "POST":
         form_kind = request.POST.get("form_kind", "bid")
-
         if form_kind == "compliance":
             if not can_edit:
                 raise PermissionDenied
             item = get_object_or_404(
-                bid.compliance_items.all(),
+                bid.compliance_items.select_related("assigned_to", "requirement"),
                 pk=request.POST.get("compliance_item_id"),
             )
-            item_form = ComplianceItemUpdateForm(
-                request.POST,
-                instance=item,
-                organization=workspace,
-            )
+            if not (can_manage or item.assigned_to_id is None or item.assigned_to_id == request.user.pk):
+                raise PermissionDenied
+            old_status, old_evidence_id = item.status, item.evidence_document_id
+            item_form = ComplianceItemUpdateForm(request.POST, instance=item, organization=workspace)
             if item_form.is_valid():
                 item = item_form.save(commit=False)
-                # Any edit invalidates an earlier review; an admin must verify it again.
-                item.human_verified = False
-                item.verified_by = None
-                item.verified_at = None
-                item.save()
-                messages.success(request, "Requirement progress and evidence were updated.")
-                return redirect(
-                    "workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk
-                )
-            return render(
-                request,
-                "bids/detail.html",
-                _bid_detail_context(
-                    request,
-                    workspace,
-                    bid,
-                    compliance_item_form=item_form,
-                    compliance_item_id=item.pk,
-                ),
-                status=400,
-            )
+                changes = {}
+                if old_status != item.status:
+                    changes["status"] = {"from": old_status, "to": item.status}
+                if old_evidence_id != item.evidence_document_id:
+                    changes["evidence_document"] = {"from": old_evidence_id, "to": item.evidence_document_id}
+                if changes:
+                    item.human_verified = False
+                    item.verified_by = None
+                    item.verified_at = None
+                    item.save()
+                    fields = " and ".join(changes.keys()).replace("_", " ")
+                    _record_activity(
+                        bid, request.user, BidActivity.EventType.COMPLIANCE_UPDATED,
+                        f"Updated {fields} for {_requirement_label(item)}.",
+                        {"compliance_item_id": item.pk, "requirement_id": item.requirement_id, "changes": changes},
+                    )
+                    messages.success(request, "Requirement progress and evidence were updated.")
+                else:
+                    messages.info(request, "No requirement changes to save.")
+                return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+            return render(request, "bids/detail.html", _bid_detail_context(
+                request, workspace, bid, compliance_item_form=item_form, compliance_item_id=item.pk,
+            ), status=400)
 
         if form_kind == "document_upload":
             if not can_upload_documents:
@@ -226,44 +219,102 @@ def bid_detail(request, pk, bid_id):
                 document.organization = workspace
                 document.original_filename = upload_form.cleaned_data["file"].name
                 document.save()
-                messages.success(
-                    request,
-                    "Company evidence was added to this workspace's document library.",
+                _record_activity(
+                    bid, request.user, BidActivity.EventType.EVIDENCE_UPLOADED,
+                    f"Uploaded {document.get_document_type_display()} to the company evidence library.",
+                    {"document_id": document.pk, "document_type": document.document_type},
                 )
-                return redirect(
-                    "workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk
-                )
-            return render(
-                request,
-                "bids/detail.html",
-                _bid_detail_context(
-                    request,
-                    workspace,
-                    bid,
-                    document_upload_form=upload_form,
-                ),
-                status=400,
-            )
+                messages.success(request, "Company evidence was added to this workspace's document library.")
+                return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+            return render(request, "bids/detail.html", _bid_detail_context(
+                request, workspace, bid, document_upload_form=upload_form,
+            ), status=400)
 
         if not can_edit:
             raise PermissionDenied
+        before = {
+            "decision": bid.decision, "status": bid.status,
+            "internal_reference": bid.internal_reference,
+            "bid_amount": str(bid.bid_amount) if bid.bid_amount is not None else None,
+            "decision_notes": bid.decision_notes,
+        }
         form = BidUpdateForm(request.POST, instance=bid)
         if form.is_valid():
-            form.save()
-            messages.success(request, "Bid workspace updated.")
+            updated_bid = form.save()
+            changed_fields = [
+                key for key, old_value in before.items()
+                if old_value != (
+                    str(getattr(updated_bid, key))
+                    if key == "bid_amount" and getattr(updated_bid, key) is not None
+                    else getattr(updated_bid, key)
+                )
+            ]
+            if changed_fields:
+                labels = {
+                    "decision": "bid decision", "status": "pipeline stage",
+                    "internal_reference": "internal reference",
+                    "bid_amount": "proposed amount", "decision_notes": "internal notes",
+                }
+                _record_activity(
+                    bid, request.user, BidActivity.EventType.BID_UPDATED,
+                    "Updated bid " + ", ".join(labels[field] for field in changed_fields) + ".",
+                    {"changed_fields": changed_fields},
+                )
+                messages.success(request, "Bid workspace updated.")
+            else:
+                messages.info(request, "No bid changes to save.")
             return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
-        return render(
-            request,
-            "bids/detail.html",
-            _bid_detail_context(request, workspace, bid, bid_form=form),
-            status=400,
-        )
+        return render(request, "bids/detail.html", _bid_detail_context(
+            request, workspace, bid, bid_form=form,
+        ), status=400)
 
-    return render(
-        request,
-        "bids/detail.html",
-        _bid_detail_context(request, workspace, bid),
+    return render(request, "bids/detail.html", _bid_detail_context(request, workspace, bid))
+
+
+@login_required(login_url="auth_login")
+@require_POST
+def assign_compliance_reviewer(request, pk, bid_id, item_id):
+    workspace = _workspace(request.user, pk)
+    if not user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES):
+        raise PermissionDenied
+    bid = _bid_for_workspace(request.user, workspace, bid_id)
+    item = get_object_or_404(
+        bid.compliance_items.select_related("assigned_to", "requirement"), pk=item_id
     )
+    form = ComplianceAssignmentForm(request.POST, organization=workspace)
+    if not form.is_valid():
+        return render(request, "bids/detail.html", _bid_detail_context(
+            request, workspace, bid, assignment_form=form, assignment_item_id=item.pk,
+        ), status=400)
+    new_reviewer, old_reviewer = form.cleaned_data["assigned_to"], item.assigned_to
+    if old_reviewer and new_reviewer and old_reviewer.pk == new_reviewer.pk:
+        messages.info(request, "This reviewer is already assigned.")
+        return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+    if old_reviewer is None and new_reviewer is None:
+        messages.info(request, "No reviewer assignment changes to save.")
+        return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+    item.assigned_to = new_reviewer
+    item.assigned_by = request.user if new_reviewer else None
+    item.assigned_at = timezone.now() if new_reviewer else None
+    item.full_clean()
+    item.save()
+    if new_reviewer:
+        _record_activity(
+            bid, request.user, BidActivity.EventType.REVIEWER_ASSIGNED,
+            f"Assigned {_user_label(new_reviewer)} to review {_requirement_label(item)}.",
+            {"compliance_item_id": item.pk, "requirement_id": item.requirement_id,
+             "reviewer_id": new_reviewer.pk, "previous_reviewer_id": old_reviewer.pk if old_reviewer else None},
+        )
+        messages.success(request, f"{_user_label(new_reviewer)} is now assigned to this requirement.")
+    else:
+        _record_activity(
+            bid, request.user, BidActivity.EventType.REVIEWER_UNASSIGNED,
+            f"Removed {_user_label(old_reviewer)} from {_requirement_label(item)}.",
+            {"compliance_item_id": item.pk, "requirement_id": item.requirement_id,
+             "previous_reviewer_id": old_reviewer.pk},
+        )
+        messages.success(request, "The reviewer assignment was removed.")
+    return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
 
 
 @login_required(login_url="auth_login")
@@ -272,26 +323,32 @@ def verify_compliance_item(request, pk, bid_id, item_id):
     workspace = _workspace(request.user, pk)
     if not user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES):
         raise PermissionDenied
-
     bid = _bid_for_workspace(request.user, workspace, bid_id)
     item = get_object_or_404(bid.compliance_items.all(), pk=item_id)
-
     if item.human_verified:
         item.human_verified = False
         item.verified_by = None
         item.verified_at = None
+        item.save()
+        _record_activity(
+            bid, request.user, BidActivity.EventType.COMPLIANCE_REOPENED,
+            f"Reopened the human review for {_requirement_label(item)}.",
+            {"compliance_item_id": item.pk, "requirement_id": item.requirement_id},
+        )
         messages.success(request, "Human verification was removed; the item is open for review.")
     elif item.status in (ComplianceItem.Status.SATISFIED, ComplianceItem.Status.NOT_MET):
         item.human_verified = True
         item.verified_by = request.user
         item.verified_at = timezone.now()
+        item.save()
+        _record_activity(
+            bid, request.user, BidActivity.EventType.COMPLIANCE_VERIFIED,
+            f"Human verified {_requirement_label(item)}.",
+            {"compliance_item_id": item.pk, "requirement_id": item.requirement_id},
+        )
         messages.success(request, "Requirement marked as human verified.")
     else:
-        messages.error(
-            request,
-            "Set the requirement to Satisfied or Not met before verifying the review.",
-        )
-    item.save()
+        messages.error(request, "Set the requirement to Satisfied or Not met before verifying the review.")
     return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
 
 
@@ -301,7 +358,6 @@ def start_bid(request, pk, tender_id):
     workspace = _workspace(request.user, pk)
     if not user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES):
         raise PermissionDenied
-
     tender = get_object_or_404(Tender, pk=tender_id)
     now = timezone.now()
     if tender.status in (Tender.Status.CLOSED, Tender.Status.CANCELLED) or (
@@ -309,19 +365,21 @@ def start_bid(request, pk, tender_id):
     ):
         messages.error(request, "This tender is closed or past its submission deadline.")
         return redirect("workspace_tender_detail", pk=workspace.pk, tender_id=tender.pk)
-
     try:
         with transaction.atomic():
             bid, created = Bid.objects.get_or_create(
-                organization=workspace,
-                tender=tender,
+                organization=workspace, tender=tender,
                 defaults={"created_by": request.user},
             )
     except IntegrityError:
         bid = get_object_or_404(Bid, organization=workspace, tender=tender)
         created = False
-
-    _ensure_compliance_items(bid)
+    if created:
+        _record_activity(
+            bid, request.user, BidActivity.EventType.BID_CREATED,
+            "Created the bid workspace.", {"tender_id": tender.pk},
+        )
+    _ensure_compliance_items(bid, actor=request.user)
     if created:
         messages.success(request, "Your bid workspace is ready. Add a decision and internal reference to get started.")
     else:
