@@ -31,7 +31,17 @@ Generic Django admin delete permissions remain limited to owners/admins for orga
 - Starting a bid is duplicate-safe: each organization can have one Bid per Tender, enforced by the existing unique database constraint.
 - Bid workspaces are private to their organization. The bid pipeline supports search, decision and stage filters, plus pagination.
 - Bid details allow authorized members to update the go/no-go decision, pipeline stage, internal reference, proposed amount and internal notes. The creator and timestamps are server-controlled.
+- The bid detail page includes the requirement checklist, evidence library, status updates, and owner/admin verification controls.
 - Closed or past-deadline tenders cannot start new bids. Existing bid records remain accessible to their workspace members.
+
+## Bid compliance and evidence workflow
+
+- Opening a bid materializes a checklist item for each extracted TenderRequirement. The unique bid/requirement constraint makes this safe to repeat as new source clauses are extracted.
+- Members, admins and owners can update a requirement's progress and attach an uploaded company document from the same workspace. Changing progress or evidence clears any previous human verification so an earlier review cannot silently carry forward.
+- Only workspace owners and admins can mark a requirement as human verified or reopen its review. Verification records the Django user and timestamp; AI assessment text remains advisory and is never treated as approval.
+- Owners and admins can upload company evidence in PDF, PNG or JPEG format, up to 10 MB per file. The upload form checks the extension and file signature, and the document is stored on the private media volume.
+- Every company-document download first checks membership in the workspace and then streams the file as an attachment. The application does not expose a public media URL. Keep MEDIA_ROOT private in production and do not configure a reverse proxy or object store to serve company documents directly.
+- Evidence choices are restricted to files belonging to the current workspace. The model also validates that a compliance item points to a requirement from its bid's tender and a document from its own organization.
 
 ## Data isolation and access rules
 
@@ -76,7 +86,9 @@ Sign in through Supabase Auth, create or open a workspace, then use the workspac
 - /workspaces/<workspace-id>/tenders/<tender-id>/ — tender detail and extracted requirements
 - /workspaces/<workspace-id>/tenders/<tender-id>/start-bid/ — start or open the organization's bid (POST)
 - /workspaces/<workspace-id>/bids/ — organization-owned bid pipeline
-- /workspaces/<workspace-id>/bids/<bid-id>/ — bid details and editable decision fields
+- /workspaces/<workspace-id>/bids/<bid-id>/ — bid details, compliance checklist and evidence library
+- /workspaces/<workspace-id>/bids/<bid-id>/compliance/<item-id>/verify/ — owner/admin human review action (POST)
+- /workspaces/<workspace-id>/documents/<document-id>/download/ — membership-checked private document download (GET)
 - /workspaces/<workspace-id>/invite/ — create and email a team invitation (POST)
 - /workspaces/invitations/<token>/accept/ — view and accept a matching invitation (GET/POST)
 

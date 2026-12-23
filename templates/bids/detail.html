@@ -19,6 +19,7 @@
       {% if can_edit %}
         <form method="post" novalidate>
           {% csrf_token %}
+          <input type="hidden" name="form_kind" value="bid">
           {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
           <div class="form-grid">
             {% for field in form %}

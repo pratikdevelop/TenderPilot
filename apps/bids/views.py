@@ -111,6 +111,7 @@ def _bid_detail_context(
         "compliance_total": total,
         "compliance_satisfied": satisfied,
         "compliance_verified": verified,
+        "compliance_pending": total - verified,
         "compliance_percent": round((satisfied / total) * 100) if total else 0,
         "company_documents": documents,
         "document_upload_form": document_upload_form or CompanyDocumentUploadForm(),
