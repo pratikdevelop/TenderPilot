@@ -25,6 +25,16 @@ urlpatterns = [
         bid_views.bid_detail,
         name="workspace_bid_detail",
     ),
+    path(
+        "<int:pk>/bids/<int:bid_id>/compliance/<int:item_id>/verify/",
+        bid_views.verify_compliance_item,
+        name="workspace_verify_compliance_item",
+    ),
+    path(
+        "<int:pk>/documents/<int:document_id>/download/",
+        views.download_company_document,
+        name="workspace_document_download",
+    ),
     path("<int:pk>/invite/", views.invite_member, name="workspace_invite"),
     path(
         "<int:pk>/members/<int:membership_id>/role/",

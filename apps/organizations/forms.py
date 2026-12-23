@@ -1,4 +1,6 @@
 from django import forms
+from django.core.exceptions import ValidationError
+from django.utils.text import get_valid_filename
 
 from .models import Organization, OrganizationMembership
 
@@ -33,3 +35,66 @@ class OrganizationInvitationForm(forms.Form):
 
     def clean_email(self):
         return self.cleaned_data["email"].strip().casefold()
+
+
+
+class CompanyDocumentUploadForm(forms.ModelForm):
+    file = forms.FileField(
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "form-control",
+                "accept": ".pdf,.png,.jpg,.jpeg",
+            }
+        )
+    )
+
+    class Meta:
+        model = CompanyDocument
+        fields = ("document_type", "file", "issued_on", "expires_on")
+        widgets = {
+            "document_type": forms.Select(attrs={"class": "form-control"}),
+            "issued_on": forms.DateInput(
+                attrs={"class": "form-control", "type": "date"}
+            ),
+            "expires_on": forms.DateInput(
+                attrs={"class": "form-control", "type": "date"}
+            ),
+        }
+
+    def clean_file(self):
+        uploaded = self.cleaned_data["file"]
+        if uploaded.size > 10 * 1024 * 1024:
+            raise ValidationError("Files must be 10 MB or smaller.")
+
+        raw_name = str(uploaded.name).replace("\\", "/").rsplit("/", 1)[-1]
+        safe_name = get_valid_filename(raw_name)
+        if not safe_name or len(safe_name) > 255:
+            raise ValidationError("Use a valid filename under 256 characters.")
+
+        extension = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
+        signature = uploaded.read(16)
+        uploaded.seek(0)
+        valid_file = (
+            (extension == "pdf" and signature.startswith(b"%PDF-"))
+            or (extension == "png" and signature.startswith(b"\x89PNG\r\n\x1a\n"))
+            or (
+                extension in {"jpg", "jpeg"}
+                and signature.startswith(b"\xff\xd8\xff")
+            )
+        )
+        if not valid_file:
+            raise ValidationError("Upload a valid PDF, PNG or JPEG document.")
+
+        uploaded.name = safe_name
+        return uploaded
+
+    def clean(self):
+        cleaned_data = super().clean()
+        issued_on = cleaned_data.get("issued_on")
+        expires_on = cleaned_data.get("expires_on")
+        if issued_on and expires_on and expires_on < issued_on:
+            self.add_error(
+                "expires_on",
+                "The expiry date cannot be earlier than the issue date.",
+            )
+        return cleaned_data

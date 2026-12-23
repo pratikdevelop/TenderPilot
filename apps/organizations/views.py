@@ -10,7 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
-from django.http import Http404
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -19,6 +19,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import OrganizationForm, OrganizationInvitationForm
 from .models import (
+    CompanyDocument,
     Organization,
     OrganizationInvitation,
     OrganizationMembership,
@@ -470,3 +471,40 @@ def cancel_invitation(request, pk, invitation_id):
     invitation.delete()
     messages.success(request, "Invitation cancelled.")
     return redirect("workspace_detail", pk=organization.pk)
+
+
+
+@login_required(login_url="auth_login")
+@require_GET
+def download_company_document(request, pk, document_id):
+    """Stream a private company document after checking workspace membership."""
+    organization = get_object_or_404(_visible_organizations(request.user), pk=pk)
+    document = get_object_or_404(
+        CompanyDocument.objects.filter(organization=organization),
+        pk=document_id,
+    )
+    if not document.file:
+        raise Http404
+
+    try:
+        file_handle = document.file.open("rb")
+    except (OSError, ValueError):
+        raise Http404
+
+    stored_name = document.file.name.rsplit("/", 1)[-1]
+    filename = document.original_filename or stored_name or "company-document"
+    extension = stored_name.rsplit(".", 1)[-1].lower() if "." in stored_name else ""
+    content_type = {
+        "pdf": "application/pdf",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+    }.get(extension, "application/octet-stream")
+    response = FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=filename,
+        content_type=content_type,
+    )
+    response["Cache-Control"] = "private, no-store"
+    return response
