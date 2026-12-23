@@ -97,7 +97,8 @@ window.TENDERPILOT_SUPABASE = {
   publishableKey: "{{ supabase_publishable_key|escapejs }}"
 };
 </script>
-<script type="module" src="{% static 'js/supabase-auth.js' %}"></script>
+{% if debug %}<script type="module" src="{{ STATIC_URL }}js/supabase-auth.js"></script>
+{% else %}<script type="module" src="{% static 'js/supabase-auth.js' %}"></script>{% endif %}
 {% endif %}
 {% block extra_scripts %}{% endblock %}
 </body>
