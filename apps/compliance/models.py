@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -23,6 +24,23 @@ class ComplianceItem(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=("bid", "requirement"), name="uniq_bid_requirement_compliance")]
         ordering = ["status", "id"]
+
+    def clean(self):
+        super().clean()
+        if self.bid_id and self.requirement_id:
+            if self.bid.tender_id != self.requirement.tender_id:
+                raise ValidationError(
+                    {"requirement": "The requirement must belong to the bid's tender."}
+                )
+        if self.bid_id and self.evidence_document_id:
+            if self.bid.organization_id != self.evidence_document.organization_id:
+                raise ValidationError(
+                    {
+                        "evidence_document": (
+                            "Evidence must belong to the same workspace as the bid."
+                        )
+                    }
+                )
 
     def __str__(self):
         return f"Bid {self.bid_id} — {self.requirement_id}"
