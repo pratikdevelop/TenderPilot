@@ -345,4 +345,23 @@ def test_shared_workspace_layout_always_loads_supabase_session_controls():
     assert b"window.TENDERPILOT_SUPABASE" in response.content
     assert b"/static/js/supabase-auth.js" in response.content
     assert b'data-django-authenticated="true"' in response.content
+    assert b'method="post" action="/auth/logout/"' in response.content
     assert b"data-auth-logout" in response.content
+
+
+@pytest.mark.django_db
+def test_server_side_logout_form_clears_session_without_javascript():
+    user = get_user_model().objects.create_user(
+        username="logout-user",
+        email="logout-user@example.com",
+        password="test-password-123",
+    )
+    client = Client()
+    client.force_login(user)
+
+    response = client.post(reverse("auth_logout"), follow=True)
+
+    assert response.status_code == 200
+    assert response.redirect_chain == [(reverse("auth_login"), 302)]
+    assert "_auth_user_id" not in client.session
+    assert b"Welcome back" in response.content
