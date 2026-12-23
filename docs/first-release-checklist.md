@@ -91,6 +91,7 @@ This checklist is a release gate, not a statement that an item has been complete
 
 - [ ] \`python manage.py check --deploy\` passes in the production environment.
 - [ ] GitHub Actions passes tests, lint, migrations, Python 3.8 compatibility and production image build.
+- [ ] Protect `deployment` (and `main` if it is used for releases): require pull requests and successful `test` and `legacy-python38` checks; disallow force-pushes and branch deletion.
 - [ ] Web and worker logs are visible to the operator; alerts exist for failed health checks and elevated 5xx rates.
 - [ ] PostgreSQL and media backups are configured and restore-tested.
 - [ ] Privacy notice, terms, support contact, data retention and incident response have been reviewed by the responsible business/legal owner.

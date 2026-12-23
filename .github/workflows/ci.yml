@@ -118,5 +118,5 @@ jobs:
           DJANGO_DEBUG: "true"
         run: |
           uv run --python 3.8 python manage.py check
-          uv run --python 3.8 python manage.py makemigrations --noinput
+          uv run --python 3.8 python manage.py makemigrations --check --dry-run
           uv run --python 3.8 pytest
