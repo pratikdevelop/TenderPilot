@@ -7,7 +7,7 @@ on:
     branches: [main, deployment]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -38,10 +38,10 @@ jobs:
           enable-cache: true
       - name: Set up project Python
         run: uv python install 3.12
-      - name: Resolve and sync dependencies
+      - name: Verify lockfile and sync dependencies
         run: |
-          uv lock
-          uv sync --all-groups --extra ai
+          uv lock --check
+          uv sync --locked --all-groups --extra ai
       - name: Django production checks
         env:
           DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789
@@ -50,6 +50,8 @@ jobs:
           DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
           SUPABASE_URL: https://ci-project.supabase.co
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_REQUIRE_PILOT_INVITATION: "true"
+          SUPABASE_PILOT_OWNER_EMAILS: pilot-owner@example.com
           DB_ENGINE: postgresql
           POSTGRES_DB: tenderpilot_ci
           POSTGRES_USER: tenderpilot
@@ -64,13 +66,11 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.settings
         run: |
           uv run python -c "import django; django.setup(); from django.apps import apps; print({c.label: [m.__name__ for m in c.get_models()] for c in apps.get_app_configs() if c.name.startswith('apps.')})"
-      - name: Generate and verify database migrations
+      - name: Verify database migrations are committed
         env:
           DJANGO_SECRET_KEY: ci-test-secret
           DJANGO_DEBUG: "true"
-        run: |
-          uv run python manage.py makemigrations organizations tenders compliance bids --noinput
-          uv run python manage.py makemigrations --check --dry-run
+        run: uv run python manage.py makemigrations --check --dry-run
       - name: Apply migrations to PostgreSQL
         env:
           DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789
@@ -85,6 +85,8 @@ jobs:
           DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
           SUPABASE_URL: https://ci-project.supabase.co
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_REQUIRE_PILOT_INVITATION: "true"
+          SUPABASE_PILOT_OWNER_EMAILS: pilot-owner@example.com
         run: uv run python manage.py migrate --noinput
       - name: Test
         env:
@@ -95,16 +97,6 @@ jobs:
         run: uv run ruff check .
       - name: Build production image
         run: docker build --pull -t tenderpilot:ci .
-      - name: Commit generated lock and migrations to deployment branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/deployment'
-        run: |
-          if [[ -n "$(git status --porcelain uv.lock apps/*/migrations)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add uv.lock apps/*/migrations
-            git commit -m "chore: commit resolved lockfile and initial migrations"
-            git push
-          fi
 
   legacy-python38:
     runs-on: ubuntu-latest
@@ -116,10 +108,10 @@ jobs:
           enable-cache: true
       - name: Install isolated Python 3.8
         run: uv python install 3.8
-      - name: Resolve and sync Python 3.8 fallback dependencies
+      - name: Verify lockfile and sync Python 3.8 fallback dependencies
         run: |
-          uv lock
-          uv sync --python 3.8 --all-groups --extra ai
+          uv lock --check
+          uv sync --locked --python 3.8 --all-groups --extra ai
       - name: Check Python 3.8 compatibility
         env:
           DJANGO_SECRET_KEY: legacy-test-secret

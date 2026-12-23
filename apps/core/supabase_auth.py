@@ -7,8 +7,9 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from apps.organizations.models import SupabaseIdentity
+from apps.organizations.models import OrganizationInvitation, SupabaseIdentity
 
 
 class SupabaseAuthError(Exception):
@@ -29,6 +30,10 @@ class EmailNotVerified(SupabaseAuthError):
 
 class IdentityConflict(SupabaseAuthError):
     """An identity cannot be linked safely to a local Django user."""
+
+
+class PilotAccessRequired(SupabaseAuthError):
+    """A new identity has no approved pilot-owner or workspace invitation."""
 
 
 def fetch_supabase_user(access_token):
@@ -91,6 +96,23 @@ def _display_name_parts(user_data):
     return (parts[0][:150] if parts else "", parts[1][:150] if len(parts) > 1 else "")
 
 
+def _pilot_access_allowed(email):
+    """Allow initial owners or users with a live, unused workspace invitation."""
+    owner_emails = {
+        value.strip().casefold()
+        for value in getattr(settings, "SUPABASE_PILOT_OWNER_EMAILS", ())
+        if isinstance(value, str) and value.strip()
+    }
+    if email.casefold() in owner_emails:
+        return True
+
+    return OrganizationInvitation.objects.filter(
+        email__iexact=email,
+        accepted_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    ).exists()
+
+
 def get_or_create_django_user(user_data):
     """Map a verified Supabase UUID to a Django User without changing FK relations."""
     User = get_user_model()
@@ -115,6 +137,15 @@ def get_or_create_django_user(user_data):
                     user.email = email
                     user.save(update_fields=["email"])
                 return user
+
+            if (
+                settings.SUPABASE_REQUIRE_PILOT_INVITATION
+                and not _pilot_access_allowed(email)
+            ):
+                raise PilotAccessRequired(
+                    "This email is not approved for the TenderPilot pilot yet. "
+                    "Ask a workspace owner for an invitation."
+                )
 
             # A matching email is not proof that this Supabase identity owns
             # an existing TenderPilot account. Provision a separate Django user;

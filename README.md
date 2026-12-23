@@ -31,7 +31,7 @@ TenderPilot uses Python 3.12 managed by uv. Your system Python is not changed.
 ## Services
 
 - PostgreSQL: Supabase Session pooler. Configure POSTGRES_* values in .env.
-- Authentication: Supabase Auth for registration, email confirmation, sign-in and password recovery. Django mirrors verified identities to its existing User model and keeps application ownership and permissions in Django.
+- Authentication: Supabase Auth for registration, email confirmation, sign-in and password recovery. Django mirrors verified identities to its existing User model and keeps application ownership and permissions in Django. In production, new users are provisioned only for configured pilot-owner emails or emails with an active workspace invitation.
 - Redis/Celery: Redis Cloud via REDIS_URL.
 - AI: optional Groq integration via GROQ_API_KEY and GROQ_MODEL.
 
@@ -46,11 +46,11 @@ Copy \`.env.example\` to \`.env\`, fill in the Supabase and Redis values, then r
     pytest
     python manage.py runserver
 
-Open /auth/signup/ to register and /auth/login/ to sign in. The dashboard is at /dashboard/.
+Open /auth/signup/ to register and /auth/login/ to sign in. Local development allows self-registration by default; production requires an approved pilot-owner email or an active workspace invitation. The dashboard is at /dashboard/.
 
 ## Production
 
-Production requires Python 3.12, PostgreSQL, verified Supabase Auth configuration, HTTPS, secure cookies, a private persistent media volume and a TLS-enabled Redis connection for worker workloads. The application blocks startup if required production security/authentication settings are unsafe or missing.
+Production requires Python 3.12, PostgreSQL, verified Supabase Auth configuration, HTTPS, secure cookies, a private persistent media volume and a TLS-enabled Redis connection for worker workloads. Set SUPABASE_REQUIRE_PILOT_INVITATION=true and configure SUPABASE_PILOT_OWNER_EMAILS with the initial workspace-owner addresses. New users can only be provisioned when their email is on that list or has an active workspace invitation. The application blocks startup if required production security/authentication settings are unsafe or missing.
 
 Run \`python manage.py check --deploy\` and apply migrations as a one-shot release job before starting web/worker containers. Follow the deployment runbook and go/no-go checklist.
 

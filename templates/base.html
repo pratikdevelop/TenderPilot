@@ -30,7 +30,7 @@
       <form class="logout-form" data-auth-logout>{% csrf_token %}<button type="submit">Sign out</button></form>
     {% else %}
       <a class="top-link" href="{% url 'auth_login' %}">Sign in</a>
-      <a class="button" href="{% url 'auth_signup' %}">Create account</a>
+      <a class="button" href="{% url 'auth_signup' %}">{% if pilot_invitation_required %}Use an invitation{% else %}Create account{% endif %}</a>
     {% endif %}
   </div>
 </header>

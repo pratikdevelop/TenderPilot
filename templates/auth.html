@@ -9,7 +9,11 @@
   <p data-auth-message role="status">Please wait while your session is verified.</p>
 {% elif auth_mode == "signup" %}
   <h1>Create your account</h1>
-  <p class="muted">Use your work email to create a TenderPilot account.</p>
+  {% if pilot_invitation_required %}
+    <p class="muted">TenderPilot is an invite-only pilot. Ask a workspace owner to invite this exact work email before creating your account.</p>
+  {% else %}
+    <p class="muted">Use your work email to create a TenderPilot account.</p>
+  {% endif %}
   <form data-auth-form="signup">
     {% csrf_token %}
     <label for="full-name">Full name</label>

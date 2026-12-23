@@ -22,6 +22,7 @@ from .supabase_auth import (
     EmailNotVerified,
     IdentityConflict,
     InvalidSupabaseToken,
+    PilotAccessRequired,
     SupabaseAuthUnavailable,
     fetch_supabase_user,
     get_or_create_django_user,
@@ -35,6 +36,7 @@ def _template_context():
         "supabase_auth_configured": bool(
             settings.SUPABASE_URL and settings.SUPABASE_PUBLISHABLE_KEY
         ),
+        "pilot_invitation_required": settings.SUPABASE_REQUIRE_PILOT_INVITATION,
     }
 
 
@@ -118,6 +120,8 @@ def session_exchange(request):
         supabase_user = fetch_supabase_user(payload.get("access_token"))
         user = get_or_create_django_user(supabase_user)
     except EmailNotVerified as exc:
+        return JsonResponse({"error": str(exc)}, status=403)
+    except PilotAccessRequired as exc:
         return JsonResponse({"error": str(exc)}, status=403)
     except InvalidSupabaseToken:
         return JsonResponse(

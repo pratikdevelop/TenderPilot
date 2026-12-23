@@ -43,6 +43,20 @@ def production_configuration_errors(values):
 
     if not values.get("SUPABASE_REQUIRE_EMAIL_VERIFICATION", False):
         errors.append("Email verification must remain enabled in production.")
+    if not values.get("SUPABASE_REQUIRE_PILOT_INVITATION", False):
+        errors.append(
+            "New application accounts must require a pilot-owner allowlist or active workspace invitation."
+        )
+    pilot_owner_emails = values.get("SUPABASE_PILOT_OWNER_EMAILS") or []
+    if not pilot_owner_emails:
+        errors.append(
+            "SUPABASE_PILOT_OWNER_EMAILS must contain at least one approved bootstrap owner email."
+        )
+    elif any(
+        not isinstance(email, str) or "@" not in email or email != email.strip()
+        for email in pilot_owner_emails
+    ):
+        errors.append("SUPABASE_PILOT_OWNER_EMAILS must contain valid normalized email addresses.")
     auth_timeout = values.get("SUPABASE_AUTH_TIMEOUT", 0)
     if not isinstance(auth_timeout, int) or not 1 <= auth_timeout <= 30:
         errors.append("SUPABASE_AUTH_TIMEOUT must be between 1 and 30 seconds.")

@@ -24,6 +24,8 @@ This checklist is a release gate, not a statement that an item has been complete
 - [ ] Set \`DJANGO_DEBUG=false\`, exact \`DJANGO_ALLOWED_HOSTS\`, exact HTTPS \`DJANGO_CSRF_TRUSTED_ORIGINS\`, and \`DJANGO_SECURE_SSL_REDIRECT=true\`.
 - [ ] Set an HTTPS Supabase project URL and publishable/anon key; never provide a secret/service-role key to the browser.
 - [ ] Keep email verification enabled in Supabase and TenderPilot.
+- [ ] Set `SUPABASE_REQUIRE_PILOT_INVITATION=true` and configure `SUPABASE_PILOT_OWNER_EMAILS` with only the approved initial workspace-owner addresses.
+- [ ] Verify a new Supabase identity without an approved owner address or active workspace invitation receives no Django user/session; verify invited users can sign up with the exact invited email.
 - [ ] Configure Redis with TLS (\`rediss://\`) or confirm that the worker is not handling customer data.
 - [ ] Configure a persistent private media volume shared between web and worker; confirm no public route/proxy points at it.
 - [ ] Confirm CPU, memory, disk and container restart limits with the hosting provider.
@@ -37,6 +39,7 @@ This checklist is a release gate, not a statement that an item has been complete
 - [ ] Verify sign-out clears both the Supabase browser session and Django session.
 - [ ] Configure SMTP with a verified sender; test invitation delivery, spam placement and bounce handling.
 - [ ] Verify invite acceptance requires a signed-in account with the invited email address.
+- [ ] Create the workspace invitation before the invitee signs up; confirm the invitee receives/uses the Supabase verification email and the workspace invitation email.
 - [ ] Confirm the manual invitation-link fallback works but is not the only onboarding path.
 
 ## D. Data isolation and workspace permissions
@@ -91,6 +94,10 @@ This checklist is a release gate, not a statement that an item has been complete
 - [ ] PostgreSQL and media backups are configured and restore-tested.
 - [ ] Privacy notice, terms, support contact, data retention and incident response have been reviewed by the responsible business/legal owner.
 - [ ] The release owner signs off on known limitations and authorizes the pilot invitations.
+
+## Pilot account onboarding
+
+The production session bridge provisions a new Django user only when the verified Supabase email is either in `SUPABASE_PILOT_OWNER_EMAILS` (initial workspace owners) or has a non-expired, unused `OrganizationInvitation`. Existing `SupabaseIdentity` mappings continue to work. Matching a legacy Django user email is never sufficient. A workspace owner should create the workspace invitation before the invitee signs up; the invitee must use that same email address and then accept the workspace invitation. Local development defaults to open signup.
 
 ## Known limitations that must be disclosed
 

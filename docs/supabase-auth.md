@@ -61,8 +61,10 @@ Supabase users are mirrored to Django User and mapped through SupabaseIdentity. 
 When a verified Supabase user signs in:
 
 - If a SupabaseIdentity already exists, Django uses that exact linked User.
-- If no mapping exists, Django provisions a new User with an unusable password, even when an older Django account has the same email address.
+- If no mapping exists, Django provisions a new User with an unusable password, even when an older Django account has the same email address, only when the pilot gate allows the verified email.
+- In production, the pilot gate allows only addresses in `SUPABASE_PILOT_OWNER_EMAILS` or addresses with a non-expired, unused workspace invitation.
 - A matching email is not treated as proof of account ownership. Existing users, including staff and superusers, are never automatically linked by email.
+- For the first owner, add the email to `SUPABASE_PILOT_OWNER_EMAILS` before signup. For additional members, create the workspace invitation first; they must sign up and verify using that exact address, then accept the workspace invitation.
 
 No existing User row is replaced and no Organization.owner or Bid.created_by foreign key is rewritten. Linking a legacy account should be implemented as a separate, explicit flow that requires the user to authenticate to both the existing Django account and the Supabase account.
 

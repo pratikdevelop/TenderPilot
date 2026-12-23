@@ -34,13 +34,17 @@ Set these values in the hosting platform's secret/environment manager. Do not co
 | \`SUPABASE_URL\` | Project HTTPS URL |
 | \`SUPABASE_PUBLISHABLE_KEY\` | Publishable key or legacy anon key; never \`sb_secret_\` or \`service_role\` |
 | \`SUPABASE_REQUIRE_EMAIL_VERIFICATION\` | \`true\` |
+| \`SUPABASE_REQUIRE_PILOT_INVITATION\` | \`true\` |
+| \`SUPABASE_PILOT_OWNER_EMAILS\` | Comma-separated approved initial workspace-owner email addresses |
 | \`SUPABASE_AUTH_TIMEOUT\` | 1–30 seconds |
 | \`SUPABASE_DJANGO_SESSION_AGE\` | 600–86400 seconds; default 3300 |
 | \`REDIS_URL\` | Prefer \`rediss://\` with TLS for any non-local environment |
 | SMTP variables | Configure a verified sender and provider credentials before relying on email invitations |
 | \`GROQ_API_KEY\` | Optional; AI-assisted operations must remain advisory and human-reviewed |
 
-TenderPilot now fails at startup when required production host, secret, HTTPS, CSRF or Supabase Auth settings are unsafe or missing. Run the Django production check during release as a second validation.
+TenderPilot now fails at startup when required production host, secret, HTTPS, CSRF, Supabase Auth or pilot-access settings are unsafe or missing. The first-release gate provisions a new Django user only for a verified email in \`SUPABASE_PILOT_OWNER_EMAILS\` or one with a non-expired, unused workspace invitation. Existing Supabase identity mappings continue to work. Create the workspace invitation before the invitee signs up, and require the invitee to use the same email address. This keeps application access invite-only without requiring an operator to manually link existing Django users by email. Run the Django production check during release as a second validation.
+
+Supabase Auth may keep email/password registration enabled so an invited person can create an Auth identity, but an uninvited identity cannot establish a TenderPilot/Django session. Configure the initial workspace-owner emails in the server-side allowlist; do not place this list or any service-role key in browser settings.
 
 For Supabase Auth, configure the production Site URL and exact redirect allow-list entries for \`https://YOUR_DOMAIN/auth/callback/\` and \`https://YOUR_DOMAIN/auth/reset-password/\`. Keep email confirmation enabled. See \`docs/supabase-auth.md\`.
 

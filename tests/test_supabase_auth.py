@@ -143,3 +143,182 @@ def test_auth_page_renders_csrf_token():
     assert response.status_code == 200
     assert b'name="csrfmiddlewaretoken"' in response.content
     assert "csrftoken" in client.cookies
+
+@pytest.mark.django_db
+def test_new_pilot_identity_requires_an_active_workspace_invitation(
+    settings, verified_supabase_user
+):
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    settings.SUPABASE_REQUIRE_PILOT_INVITATION = True
+    settings.SUPABASE_PILOT_OWNER_EMAILS = ("pilot-owner@example.com",)
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 403
+    assert "workspace owner" in response.json()["error"]
+    assert get_user_model().objects.count() == 0
+    assert SupabaseIdentity.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_active_workspace_invitation_allows_new_pilot_identity(
+    settings, verified_supabase_user
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.organizations.models import Organization, OrganizationInvitation
+
+    User = get_user_model()
+    owner = User.objects.create_user(
+        username="pilot-owner",
+        email="pilot-owner@example.com",
+        password="test-password-123",
+    )
+    organization = Organization.objects.create(name="Pilot workspace", owner=owner)
+    OrganizationInvitation.objects.create(
+        organization=organization,
+        email=verified_supabase_user["email"],
+        role="member",
+        token_hash="a" * 64,
+        invited_by=owner,
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    settings.SUPABASE_REQUIRE_PILOT_INVITATION = True
+    settings.SUPABASE_PILOT_OWNER_EMAILS = ("pilot-owner@example.com",)
+
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 200
+    assert SupabaseIdentity.objects.filter(
+        user__email=verified_supabase_user["email"]
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_expired_or_used_workspace_invitation_does_not_grant_pilot_access(
+    settings, verified_supabase_user
+):
+    import hashlib
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.organizations.models import Organization, OrganizationInvitation
+
+    owner = get_user_model().objects.create_user(
+        username="pilot-owner",
+        email="pilot-owner@example.com",
+        password="test-password-123",
+    )
+    organization = Organization.objects.create(name="Pilot workspace", owner=owner)
+    OrganizationInvitation.objects.create(
+        organization=organization,
+        email=verified_supabase_user["email"],
+        role="member",
+        token_hash=hashlib.sha256(b"used-invite").hexdigest(),
+        invited_by=owner,
+        expires_at=timezone.now() + timedelta(days=1),
+        accepted_at=timezone.now(),
+    )
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    settings.SUPABASE_REQUIRE_PILOT_INVITATION = True
+    settings.SUPABASE_PILOT_OWNER_EMAILS = ("pilot-owner@example.com",)
+
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 403
+    assert get_user_model().objects.count() == 1
+    assert SupabaseIdentity.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_configured_pilot_owner_can_provision_first_account(
+    settings, verified_supabase_user
+):
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    settings.SUPABASE_REQUIRE_PILOT_INVITATION = True
+    settings.SUPABASE_PILOT_OWNER_EMAILS = (verified_supabase_user["email"].upper(),)
+
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 200
+    assert SupabaseIdentity.objects.filter(
+        user__email=verified_supabase_user["email"]
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_existing_supabase_identity_keeps_access_without_a_new_invitation(
+    settings, verified_supabase_user
+):
+    User = get_user_model()
+    existing = User.objects.create_user(
+        username="existing-pilot-user",
+        email=verified_supabase_user["email"],
+        password="test-password-123",
+    )
+    SupabaseIdentity.objects.create(
+        user=existing,
+        supabase_user_id=uuid.UUID(verified_supabase_user["id"]),
+    )
+    settings.SUPABASE_REQUIRE_EMAIL_VERIFICATION = True
+    settings.SUPABASE_REQUIRE_PILOT_INVITATION = True
+    settings.SUPABASE_PILOT_OWNER_EMAILS = ()
+
+    with patch(
+        "apps.core.auth_views.fetch_supabase_user",
+        return_value=verified_supabase_user,
+    ):
+        response = Client().post(
+            "/auth/session/",
+            data=json.dumps({"access_token": "test-access-token"}),
+            content_type="application/json",
+        )
+
+    assert response.status_code == 200
+    assert SupabaseIdentity.objects.filter(user=existing).count() == 1
+    assert get_user_model().objects.count() == 1
+
+
+def test_signup_page_explains_invitation_requirement(settings):
+    settings.SUPABASE_REQUIRE_PILOT_INVITATION = True
+    response = Client().get("/auth/signup/")
+
+    assert response.status_code == 200
+    assert b"invite-only pilot" in response.content
+    assert b"exact work email" in response.content
+
