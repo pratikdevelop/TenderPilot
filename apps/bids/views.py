@@ -11,9 +11,14 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.compliance.forms import ComplianceAssignmentForm, ComplianceItemUpdateForm
 from apps.compliance.models import ComplianceItem
 from apps.organizations.access import (
-    BID_WRITE_ROLES, DOCUMENT_WRITE_ROLES, WORKSPACE_ADMIN_ROLES,
-    WORKSPACE_VIEW_ROLES, filter_by_user_workspaces, organizations_for_user,
-    role_for_user, user_has_workspace_role,
+    BID_WRITE_ROLES,
+    DOCUMENT_WRITE_ROLES,
+    WORKSPACE_ADMIN_ROLES,
+    WORKSPACE_VIEW_ROLES,
+    filter_by_user_workspaces,
+    organizations_for_user,
+    role_for_user,
+    user_has_workspace_role,
 )
 from apps.organizations.forms import CompanyDocumentUploadForm
 from apps.tenders.models import Tender
