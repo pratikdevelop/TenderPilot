@@ -63,6 +63,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "django.template.context_processors.static",
+        "apps.core.context_processors.tenderpilot_flags",
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
