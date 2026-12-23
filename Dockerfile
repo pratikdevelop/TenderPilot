@@ -20,7 +20,23 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --python /usr/local/bin/python --locked --no-dev --no-install-project --extra ai
 
 COPY --chown=tenderpilot:tenderpilot . .
-RUN mkdir -p /app/staticfiles /app/media \
+
+# Generate the production WhiteNoise manifest during image build.
+# These temporary values are build-only; runtime secrets are supplied at deployment.
+RUN DJANGO_DEBUG=false \
+    DJANGO_SECRET_KEY=build-only-secret-key-not-used-at-runtime-12345678901234567890 \
+    DJANGO_ALLOWED_HOSTS=localhost \
+    DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost \
+    SUPABASE_URL=https://build-placeholder.supabase.co \
+    SUPABASE_PUBLISHABLE_KEY=sb_publishable_build_placeholder \
+    SUPABASE_REQUIRE_EMAIL_VERIFICATION=true \
+    SUPABASE_REQUIRE_PILOT_INVITATION=true \
+    SUPABASE_PILOT_OWNER_EMAILS=build-owner@example.com \
+    DB_ENGINE=postgresql POSTGRES_DB=build POSTGRES_USER=build \
+    POSTGRES_PASSWORD=build POSTGRES_HOST=127.0.0.1 POSTGRES_SSLMODE=disable \
+    python manage.py collectstatic --noinput
+
+RUN mkdir -p /app/media \
     && chown -R tenderpilot:tenderpilot /app /opt/venv
 
 USER tenderpilot

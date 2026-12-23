@@ -17,7 +17,7 @@ TenderPilot's first release is an **invite-only pilot (v0.1.0)** for a small gro
 
 The tender catalogue must be populated and maintained through trusted operational processes. It is not yet an automated, comprehensive or real-time feed of all procurement sources. AI output is advisory only.
 
-See [the first-release checklist](docs/first-release-checklist.md) before inviting pilot users and [the production runbook](docs/production-deployment.md) before deployment.
+Use [the first-release checklist](docs/first-release-checklist.md) for go/no-go decisions, [the production deployment runbook](docs/production-deployment.md) for infrastructure setup, and [Supabase Auth setup](docs/supabase-auth.md) for identity configuration.
 
 ## Runtime and local development
 
@@ -35,7 +35,7 @@ TenderPilot uses Python 3.12 managed by uv. Your system Python is not changed.
 - Redis/Celery: Redis Cloud via REDIS_URL.
 - AI: optional Groq integration via GROQ_API_KEY and GROQ_MODEL.
 
-See docs/supabase-groq-setup.md and docs/supabase-auth.md for setup instructions.
+See [Supabase Auth setup](docs/supabase-auth.md) for identity configuration. Groq is optional; AI features remain advisory and require a configured API key.
 
 ## Run locally
 
@@ -50,7 +50,7 @@ Open /auth/signup/ to register and /auth/login/ to sign in. Local development al
 
 ## Production
 
-Production requires Python 3.12, PostgreSQL, verified Supabase Auth configuration, HTTPS, secure cookies, a private persistent media volume and a TLS-enabled Redis connection for worker workloads. Set SUPABASE_REQUIRE_PILOT_INVITATION=true and configure SUPABASE_PILOT_OWNER_EMAILS with the initial workspace-owner addresses. New users can only be provisioned when their email is on that list or has an active workspace invitation. The application blocks startup if required production security/authentication settings are unsafe or missing.
+Production requires Python 3.12, PostgreSQL, verified Supabase Auth configuration, HTTPS, secure cookies, a private persistent media volume and a TLS-enabled Redis connection for worker workloads. Set SUPABASE_REQUIRE_PILOT_INVITATION=true and configure SUPABASE_PILOT_OWNER_EMAILS with the initial workspace-owner addresses. New users can only be provisioned when their email is on that list or has an active workspace invitation. The application blocks startup if required production security/authentication settings are unsafe or missing. Build the image with the committed Dockerfile so WhiteNoise's compressed static manifest is generated during the image build.
 
 Run \`python manage.py check --deploy\` and apply migrations as a one-shot release job before starting web/worker containers. Follow the deployment runbook and go/no-go checklist.
 

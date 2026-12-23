@@ -1,0 +1,56 @@
+services:
+  web:
+    build:
+      context: .
+    image: tenderpilot:pilot
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - tenderpilot_media:/app/media
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    image: tenderpilot:pilot
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO"]
+    volumes:
+      - tenderpilot_media:/app/media
+    depends_on:
+      web:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    image: tenderpilot:pilot
+    build:
+      context: .
+    profiles: ["release"]
+    env_file:
+      - .env
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    volumes:
+      - tenderpilot_media:/app/media
+
+volumes:
+  tenderpilot_media:
