@@ -25,28 +25,40 @@
     {% else %}
       <div class="empty-state">
         <span class="empty-icon">▣</span><h2>No workspace yet</h2>
-        <p>Create a workspace for your company to start managing tender opportunities and bids with your team.</p>
+        {% if can_create_workspace %}
+          <p>Create a workspace for your company to start managing tender opportunities and bids with your team.</p>
+        {% else %}
+          <p>Your account is ready. Open the secure workspace invitation sent to your verified work email to join your team.</p>
+        {% endif %}
       </div>
     {% endif %}
   </section>
 
   <aside class="detail-side">
-    <div class="card">
-      <p class="eyebrow">Get started</p><h2>Create a workspace</h2>
-      <p class="small-muted" style="margin:.45rem 0 1rem">Set up your business profile once. Your existing TenderPilot account will own this workspace.</p>
-      <form method="post" novalidate>
-        {% csrf_token %}
-        {% for field in form %}
-          <div class="form-field">
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
-            {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
-            {{ field.errors }}
-          </div>
-        {% endfor %}
-        <button class="button" type="submit" style="width:100%">Create workspace <span>→</span></button>
-      </form>
-    </div>
+    {% if can_create_workspace %}
+      <div class="card">
+        <p class="eyebrow">Get started</p><h2>Create a workspace</h2>
+        <p class="small-muted" style="margin:.45rem 0 1rem">Set up your business profile once. Your existing TenderPilot account will own this workspace.</p>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% for field in form %}
+            <div class="form-field">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+              {{ field.errors }}
+            </div>
+          {% endfor %}
+          <button class="button" type="submit" style="width:100%">Create workspace <span>→</span></button>
+        </form>
+      </div>
+    {% else %}
+      <div class="card">
+        <p class="eyebrow">Workspace access</p>
+        <h2>Join your invited workspace</h2>
+        <p class="small-muted">New pilot workspaces are set up by designated owners. To join another business, open the secure invitation link sent to your verified work email. Ask your workspace owner to resend it if needed.</p>
+      </div>
+    {% endif %}
     <div class="card" style="background:#f2f8f5">
       <h3>Designed for collaboration</h3>
       <p class="small-muted">Invite colleagues with the right access level. Owners and admins manage the team, members work on bids, and viewers can follow progress.</p>

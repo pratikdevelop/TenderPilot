@@ -64,6 +64,17 @@ def _can_manage(role):
     }
 
 
+def _can_create_workspace(user):
+    """In the invite-only pilot, only configured bootstrap owners create workspaces."""
+    if not settings.SUPABASE_REQUIRE_PILOT_INVITATION:
+        return True
+    approved_emails = {
+        _normalized_email(email)
+        for email in settings.SUPABASE_PILOT_OWNER_EMAILS
+    }
+    return _normalized_email(user.email) in approved_emails
+
+
 def _workspace_list_context(request, form=None):
     organizations = list(_visible_organizations(request.user))
     for organization in organizations:
@@ -71,6 +82,7 @@ def _workspace_list_context(request, form=None):
     return {
         "organizations": organizations,
         "form": form or OrganizationForm(),
+        "can_create_workspace": _can_create_workspace(request.user),
         "active_nav": "workspaces",
     }
 
@@ -79,6 +91,18 @@ def _workspace_list_context(request, form=None):
 @require_http_methods(["GET", "POST"])
 def workspace_list(request):
     if request.method == "POST":
+        if not _can_create_workspace(request.user):
+            messages.error(
+                request,
+                "Workspace creation is limited to designated pilot owners. "
+                "Use the secure invitation link sent to your work email to join a workspace.",
+            )
+            return render(
+                request,
+                "organizations/list.html",
+                _workspace_list_context(request),
+                status=403,
+            )
         form = OrganizationForm(request.POST)
         if form.is_valid():
             with transaction.atomic():

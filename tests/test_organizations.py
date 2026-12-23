@@ -260,3 +260,78 @@ def test_auth_login_page_preserves_invitation_next_parameter():
     assert response.status_code == 200
     assert b"Create an account" in response.content
     assert b"next=" in response.content
+
+
+
+@pytest.mark.django_db
+@override_settings(
+    SUPABASE_REQUIRE_PILOT_INVITATION=True,
+    SUPABASE_PILOT_OWNER_EMAILS=("pilot-owner@example.com",),
+)
+def test_pilot_member_cannot_create_a_new_workspace():
+    owner = make_user("pilot-owner", "pilot-owner@example.com")
+    member = make_user("pilot-member", "member@example.com")
+    organization = Organization.objects.create(name="Pilot workspace", owner=owner)
+    OrganizationMembership.objects.create(
+        organization=organization,
+        user=owner,
+        role=OrganizationMembership.Role.OWNER,
+    )
+    OrganizationMembership.objects.create(
+        organization=organization,
+        user=member,
+        role=OrganizationMembership.Role.MEMBER,
+        invited_by=owner,
+    )
+
+    client = Client()
+    client.force_login(member)
+    response = client.get(reverse("workspace_list"))
+
+    assert response.status_code == 200
+    assert b"Join your invited workspace" in response.content
+    assert b"Create workspace" not in response.content
+
+    response = client.post(
+        reverse("workspace_list"),
+        {
+            "name": "Unapproved workspace",
+            "legal_name": "Unapproved workspace private limited",
+        },
+    )
+
+    assert response.status_code == 403
+    assert b"designated pilot owners" in response.content
+    assert not Organization.objects.filter(name="Unapproved workspace").exists()
+    assert OrganizationMembership.objects.filter(
+        organization=organization, user=member
+    ).exists()
+
+
+@pytest.mark.django_db
+@override_settings(
+    SUPABASE_REQUIRE_PILOT_INVITATION=True,
+    SUPABASE_PILOT_OWNER_EMAILS=("PILOT-OWNER@example.com",),
+)
+def test_bootstrap_pilot_owner_can_create_workspace():
+    owner = make_user("pilot-owner", "pilot-owner@example.com")
+    client = Client()
+    client.force_login(owner)
+
+    response = client.post(
+        reverse("workspace_list"),
+        {
+            "name": "Approved pilot workspace",
+            "legal_name": "Approved pilot workspace private limited",
+        },
+    )
+
+    organization = Organization.objects.get(name="Approved pilot workspace")
+    membership = OrganizationMembership.objects.get(
+        organization=organization,
+        user=owner,
+    )
+    assert response.status_code == 302
+    assert response.url == reverse("workspace_detail", kwargs={"pk": organization.pk})
+    assert organization.owner_id == owner.pk
+    assert membership.role == OrganizationMembership.Role.OWNER

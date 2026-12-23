@@ -15,6 +15,7 @@ This checklist is a release gate, not a statement that an item has been complete
 - [ ] Explain that the tender catalogue is curated and does not yet guarantee complete/current coverage of all Indian procurement sources.
 - [ ] Explain that AI suggestions are advisory; people make final eligibility and bid decisions.
 - [ ] Confirm which support channel pilot users should use.
+- [ ] Confirm only approved bootstrap owners can create new pilot workspaces; invited teammates join existing workspaces through their email invitation.
 
 ## B. Infrastructure and secrets
 
