@@ -122,9 +122,7 @@ def test_owner_invitation_is_emailed_and_accepted_by_matching_email():
         organization=organization, user=invited_user
     )
     assert accept_response.status_code == 200
-    assert b"you&#x27;re in" in accept_response.content.lower() or (
-        b"you&#39;re in" in accept_response.content.lower()
-    )
+    assert b"you're in" in accept_response.content.lower()
     assert invitation.accepted_by_id == invited_user.pk
     assert invitation.accepted_at is not None
     assert membership.role == OrganizationMembership.Role.MEMBER
