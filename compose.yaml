@@ -1,32 +1,35 @@
 name: tenderpilot
 
-# PostgreSQL is hosted by Supabase. Redis is hosted by Redis Cloud.
-# Both connection URLs are supplied through the local .env file.
+# Supabase PostgreSQL and Redis Cloud are external managed services.
 services:
   migrate:
+    image: tenderpilot:pilot
     build: .
-    image: tenderpilot:local
+    profiles: ["release"]
     restart: "no"
     env_file: .env
     environment:
       DB_ENGINE: postgresql
-      REDIS_URL: \${REDIS_URL:?Set REDIS_URL in .env}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
     command: ["python", "manage.py", "migrate", "--noinput"]
+    volumes:
+      - media_data:/app/media
     networks: [backend]
 
   web:
-    image: tenderpilot:local
+    image: tenderpilot:pilot
     build: .
     restart: unless-stopped
+    init: true
     env_file: .env
     environment:
       DB_ENGINE: postgresql
-      REDIS_URL: \${REDIS_URL:?Set REDIS_URL in .env}
-    command: ["sh", "-c", "python manage.py collectstatic --noinput && exec gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=$\${WEB_CONCURRENCY:-2} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
+    command: ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=$${WEB_CONCURRENCY:-2} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - media_data:/app/media
-    depends_on:
-      migrate: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/', timeout=3)"]
       interval: 30s
@@ -34,22 +37,24 @@ services:
       start_period: 30s
       retries: 3
     networks: [backend]
-    # Put a TLS-terminating reverse proxy in front of this service.
-    # Do not publish this port directly to the public internet.
+    security_opt:
+      - no-new-privileges:true
 
   worker:
-    image: tenderpilot:local
+    image: tenderpilot:pilot
+    build: .
     restart: unless-stopped
+    init: true
     env_file: .env
     environment:
       DB_ENGINE: postgresql
-      REDIS_URL: \${REDIS_URL:?Set REDIS_URL in .env}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
     volumes:
       - media_data:/app/media
-    depends_on:
-      migrate: {condition: service_completed_successfully}
     networks: [backend]
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   media_data:
