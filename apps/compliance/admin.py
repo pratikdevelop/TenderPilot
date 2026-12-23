@@ -5,9 +5,9 @@ from apps.bids.models import Bid
 from apps.organizations.access import (
     BID_WRITE_ROLES,
     WORKSPACE_ADMIN_ROLES,
-    WorkspaceScopedAdminMixin,
     organizations_for_user,
 )
+from apps.organizations.admin_mixins import WorkspaceScopedAdminMixin
 from apps.organizations.models import CompanyDocument
 
 from .models import ComplianceItem
