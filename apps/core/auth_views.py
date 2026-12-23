@@ -139,7 +139,8 @@ def session_exchange(request):
 @never_cache
 def logout_api(request):
     django_logout(request)
-    if "text/html" in request.headers.get("Accept", ""):
+    accept_header = request.headers.get("Accept", "")
+    if not accept_header or "text/html" in accept_header:
         return redirect("auth_login")
     return JsonResponse({"authenticated": False})
 
