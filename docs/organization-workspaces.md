@@ -38,16 +38,25 @@ Generic Django admin delete permissions remain limited to owners/admins for orga
 
 - Opening a bid materializes a checklist item for each extracted TenderRequirement. The unique bid/requirement constraint makes this safe to repeat as new source clauses are extracted.
 - Members, admins and owners can update a requirement's progress and attach an uploaded company document from the same workspace. Changing progress or evidence clears any previous human verification so an earlier review cannot silently carry forward.
-- Only workspace owners and admins can mark a requirement as human verified or reopen its review. Verification records the Django user and timestamp; AI assessment text remains advisory and is never treated as approval.
+- Only workspace owners and admins can assign or reassign reviewers and mark a requirement as human verified or reopen its review. Reviewers must be owners, admins or members of the same workspace; viewers and external users cannot be assigned. Assigned members can update their own requirements, while owners/admins retain override access. Verification records the Django user and timestamp; AI assessment text remains advisory and is never treated as approval.
 - Owners and admins can upload company evidence in PDF, PNG or JPEG format, up to 10 MB per file. The upload form checks the extension and file signature, and the document is stored on the private media volume.
 - Every company-document download first checks membership in the workspace and then streams the file as an attachment. The application does not expose a public media URL. Keep MEDIA_ROOT private in production and do not configure a reverse proxy or object store to serve company documents directly.
 - Evidence choices are restricted to files belonging to the current workspace. The model also validates that a compliance item points to a requirement from its bid's tender and a document from its own organization.
+
+## Reviewer assignment and bid activity
+
+- Every compliance item can have one current reviewer. Assignment, reassignment and unassignment are performed by workspace owners/admins; the reviewer picker only offers users with owner, admin or member access to the current workspace.
+- An assigned member can update the requirement's progress and evidence. Other members cannot edit that assigned item; owners/admins retain override access. Viewers remain read-only.
+- BidActivity records bid creation and updates, checklist creation, requirement progress/evidence changes, reviewer assignments, evidence uploads, and human verification/reopening. Each event records its actor, timestamp, event type, concise summary and structured metadata.
+- Activity summaries never copy the contents of internal bid notes or uploaded files. The timeline is paginated and visible only to users who can access the parent bid workspace.
+- The activity stream is also available as a read-only, workspace-scoped Django admin model. The product workflow does not expose edit or delete actions for activity events.
 
 ## Data isolation and access rules
 
 - Bid records are filtered through apps.organizations.access.organizations_for_user or filter_by_user_workspaces before a user-supplied record ID is opened.
 - Tender records remain shared; opening a tender still requires access to the workspace in the URL.
-- ComplianceItem records inherit their workspace from bid__organization. Their admin queryset and bid/evidence-document choices are scoped to workspaces the current user can write to.
+- ComplianceItem records inherit their workspace from bid__organization. Their admin queryset and bid/evidence-document choices are scoped to workspaces the current user can write to; reviewer assignment is restricted to current-workspace owners/admins/members.
+- BidActivity inherits its workspace from bid__organization and is visible only through the same workspace-scoped bid or admin query.
 - A ComplianceItem's evidence document must belong to the same organization as its bid, and its requirement must belong to the bid's tender.
 - CompanyDocument records are scoped to their organization. Only owners and admins can add, edit or delete company documents; all workspace members can view them.
 - Django admin uses WorkspaceScopedAdminMixin for organization-owned records. Regular staff users see only workspaces where they have the relevant membership role; Django superusers retain platform-operator access.
@@ -68,11 +77,12 @@ Generic Django admin delete permissions remain limited to owners/admins for orga
 
 After pulling the deployment branch, activate the project virtual environment:
 
+    python manage.py migrate
     python manage.py check
     pytest
     python manage.py runserver
 
-No new database migration is required for the tender and bid workflow screens in this milestone. The existing migrations for workspace membership and invitations still need to be applied on a database that has not already received them:
+The reviewer assignment and bid activity features add migrations for compliance assignment fields and the BidActivity timeline model. The existing migrations for workspace membership and invitations still need to be applied on a database that has not already received them:
 
     python manage.py migrate
 
@@ -88,6 +98,7 @@ Sign in through Supabase Auth, create or open a workspace, then use the workspac
 - /workspaces/<workspace-id>/bids/ — organization-owned bid pipeline
 - /workspaces/<workspace-id>/bids/<bid-id>/ — bid details, compliance checklist and evidence library
 - /workspaces/<workspace-id>/bids/<bid-id>/compliance/<item-id>/verify/ — owner/admin human review action (POST)
+- /workspaces/<workspace-id>/bids/<bid-id>/compliance/<item-id>/assign/ — owner/admin reviewer assignment action (POST)
 - /workspaces/<workspace-id>/documents/<document-id>/download/ — membership-checked private document download (GET)
 - /workspaces/<workspace-id>/invite/ — create and email a team invitation (POST)
 - /workspaces/invitations/<token>/accept/ — view and accept a matching invitation (GET/POST)

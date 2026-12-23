@@ -48,9 +48,153 @@
       <div class="card-header"><div><h2>Compliance checklist</h2><p class="small-muted">Requirements linked to this bid.</p></div><span class="badge badge-neutral">{{ compliance_items|length }} tracked</span></div>
       <div class="requirement-list">
         {% for item in compliance_items %}
-          <div class="requirement-item"><span class="requirement-dot">{% if item.human_verified %}✓{% else %}•{% endif %}</span><div class="requirement-copy"><small>{{ item.requirement.get_category_display }} · {{ item.get_status_display }}{% if item.human_verified %} · Human verified{% endif %}</small><p>{{ item.requirement.description }}</p></div></div>
-        {% empty %}<p class="small-muted">No compliance items have been added to this bid yet. The extracted tender requirements are shown alongside the source notice.</p>{% endfor %}
+          <article class="compliance-item">
+            <div class="compliance-item-head">
+              <div class="compliance-item-copy">
+                <small>{% if item.requirement.clause_reference %}Clause {{ item.requirement.clause_reference }} · {% endif %}{{ item.requirement.get_category_display }}{% if item.requirement.mandatory %} · Mandatory{% else %} · Optional{% endif %}</small>
+                <h3>{{ item.requirement.description }}</h3>
+                {% if item.requirement.source_page %}<p class="small-muted">Source page {{ item.requirement.source_page }}</p>{% endif %}
+                {% if item.requirement.source_quote %}<blockquote class="requirement-quote">{{ item.requirement.source_quote }}</blockquote>{% endif %}
+              </div>
+              <div class="compliance-state">
+                {% if item.status == "satisfied" %}<span class="badge badge-green">Satisfied</span>
+                {% elif item.status == "not_met" %}<span class="badge badge-red">Not met</span>
+                {% elif item.status == "needs_review" %}<span class="badge badge-blue">Needs review</span>
+                {% elif item.status == "in_progress" %}<span class="badge badge-blue">In progress</span>
+                {% else %}<span class="badge badge-neutral">Not started</span>{% endif %}
+                {% if item.human_verified %}<span class="verification-label">✓ Human verified</span>{% endif %}
+              </div>
+            </div>
+
+            <div class="reviewer-strip">
+              <div class="reviewer-assignee">
+                <span class="reviewer-avatar">{% if item.assigned_to %}{{ item.assigned_to.get_full_name|default:item.assigned_to.username|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                <div>
+                  <small>Assigned reviewer</small>
+                  <strong>{% if item.assigned_to %}{{ item.assigned_to.get_full_name|default:item.assigned_to.email|default:item.assigned_to.username }}{% else %}Unassigned{% endif %}</strong>
+                  {% if item.assigned_at %}<span class="small-muted">Assigned {{ item.assigned_at|date:"M j, Y" }} by {{ item.assigned_by.get_full_name|default:item.assigned_by.email|default:item.assigned_by.username }}</span>{% endif %}
+                </div>
+              </div>
+              {% if can_assign_reviewers %}
+                <form method="post" action="{% url 'workspace_assign_compliance_reviewer' workspace.pk bid.pk item.pk %}" class="reviewer-assignment-form">
+                  {% csrf_token %}
+                  <label for="{{ item.assignment_form.assigned_to.id_for_label }}">Change reviewer</label>
+                  {{ item.assignment_form.assigned_to }}
+                  {{ item.assignment_form.assigned_to.errors }}
+                  <button class="button-secondary" type="submit">Save assignment</button>
+                </form>
+              {% elif item.assigned_to_id == request.user.pk %}
+                <span class="badge badge-green">Assigned to you</span>
+              {% endif %}
+            </div>
+
+            {% if item.evidence_document %}
+              <p class="evidence-link"><span>Evidence</span><a href="{% url 'workspace_document_download' workspace.pk item.evidence_document_id %}">{{ item.evidence_document.original_filename|default:item.evidence_document.get_document_type_display }}</a></p>
+            {% else %}
+              <p class="evidence-link evidence-empty">No supporting document attached.</p>
+            {% endif %}
+            {% if item.human_verified %}
+              <p class="verification-meta">Reviewed by {{ item.verified_by.get_full_name|default:item.verified_by.email|default:item.verified_by.username }}{% if item.verified_at %} · {{ item.verified_at|date:"M j, Y · H:i" }}{% endif %}</p>
+            {% endif %}
+            {% if item.ai_assessment %}<p class="ai-assessment"><strong>AI draft assessment:</strong> {{ item.ai_assessment }}</p>{% endif %}
+
+            {% if item.can_update %}
+              <form method="post" class="compliance-edit-form">
+                {% csrf_token %}
+                <input type="hidden" name="form_kind" value="compliance">
+                <input type="hidden" name="compliance_item_id" value="{{ item.pk }}">
+                <div class="compliance-form-fields">
+                  <div class="form-field"><label for="{{ item.update_form.status.id_for_label }}">Progress</label>{{ item.update_form.status }}{{ item.update_form.status.errors }}</div>
+                  <div class="form-field"><label for="{{ item.update_form.evidence_document.id_for_label }}">Attach evidence</label>{{ item.update_form.evidence_document }}{{ item.update_form.evidence_document.errors }}<span class="helptext">Select a document from this workspace's private library.</span></div>
+                  <button type="submit" class="button-secondary">Save requirement</button>
+                </div>
+              </form>
+            {% elif can_edit %}
+              <p class="reviewer-lock-note">This requirement is assigned to {{ item.assigned_to.get_full_name|default:item.assigned_to.email|default:item.assigned_to.username }}. Only the assigned reviewer or a workspace owner/admin can update it.</p>
+            {% endif %}
+
+            {% if can_verify %}
+              <div class="compliance-review-row">
+                {% if item.human_verified %}
+                  <form method="post" action="{% url 'workspace_verify_compliance_item' workspace.pk bid.pk item.pk %}">{% csrf_token %}<button class="button-quiet" type="submit">Reopen review</button></form>
+                {% elif item.status == "satisfied" or item.status == "not_met" %}
+                  <form method="post" action="{% url 'workspace_verify_compliance_item' workspace.pk bid.pk item.pk %}">{% csrf_token %}<button class="button-quiet" type="submit">Mark human verified</button></form>
+                {% else %}
+                  <span class="small-muted">Admin verification is available after a Satisfied or Not met decision.</span>
+                {% endif %}
+              </div>
+            {% endif %}
+          </article>
+        {% empty %}
+          <div class="empty-state"><h3>No extracted requirements yet</h3><p class="small-muted">When tender clauses are extracted, they will automatically appear here as checklist items.</p></div>
+        {% endfor %}
       </div>
+    </section>
+
+    <section class="card activity-card" id="activity-timeline">
+      <div class="card-header"><div><p class="eyebrow">Audit trail</p><h2>Bid activity</h2><p class="small-muted">A chronological record of bid, evidence, assignment and review changes.</p></div><span class="badge badge-neutral">{{ activity_page_obj.paginator.count }} events</span></div>
+      <div class="activity-timeline">
+        {% for activity in activity_page_obj %}
+          <article class="activity-entry">
+            <span class="activity-marker"></span>
+            <div class="activity-entry-content">
+              <div class="activity-entry-top"><span class="activity-type">{{ activity.get_event_type_display }}</span><time>{{ activity.created_at|date:"M j, Y · H:i" }}</time></div>
+              <p>{{ activity.summary }}</p>
+              <small>By {% if activity.actor %}{{ activity.actor.get_full_name|default:activity.actor.email|default:activity.actor.username }}{% else %}System{% endif %}</small>
+            </div>
+          </article>
+        {% empty %}
+          <div class="empty-state"><h3>No activity yet</h3><p class="small-muted">Bid updates and review actions will appear here as your team works.</p></div>
+        {% endfor %}
+      </div>
+      {% if activity_page_obj.has_other_pages %}
+        <div class="activity-pagination">
+          {% if activity_page_obj.has_previous %}<a class="button-quiet" href="?activity_page={{ activity_page_obj.previous_page_number }}#activity-timeline">← Newer activity</a>{% endif %}
+          <span class="small-muted">Page {{ activity_page_obj.number }} of {{ activity_page_obj.paginator.num_pages }}</span>
+          {% if activity_page_obj.has_next %}<a class="button-quiet" href="?activity_page={{ activity_page_obj.next_page_number }}#activity-timeline">Older activity →</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card evidence-library-card">
+      <div class="card-header"><div><p class="eyebrow">Workspace documents</p><h2>Company evidence library</h2><p class="small-muted">Reusable certificates and supporting documents for bids in this workspace.</p></div><span class="badge badge-neutral">{{ company_documents|length }} recent</span></div>
+      <div class="evidence-document-list">
+        {% for document in company_documents %}
+          <div class="evidence-document">
+            <div class="document-icon">PDF</div>
+            <div class="evidence-document-copy">
+              <strong>{{ document.original_filename|default:document.get_document_type_display }}</strong>
+              <small>{{ document.get_document_type_display }}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</small>
+              {% if document.is_verified %}<span class="verification-label">✓ Workspace verified</span>{% endif %}
+            </div>
+            {% if document.file %}
+              <a class="button-quiet" href="{% url 'workspace_document_download' workspace.pk document.pk %}">Download ↗</a>
+            {% else %}
+              <span class="small-muted">No file</span>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="small-muted">No company documents have been uploaded to this workspace yet.</p>
+        {% endfor %}
+      </div>
+      {% if can_upload_documents %}
+        <div class="upload-panel">
+          <h3>Add company evidence</h3>
+          <p class="small-muted">PDF, PNG or JPEG · Maximum 10 MB. Files are stored privately and downloaded through a workspace permission check.</p>
+          <form method="post" enctype="multipart/form-data" class="document-upload-form">
+            {% csrf_token %}
+            <input type="hidden" name="form_kind" value="document_upload">
+            <div class="form-grid">
+              {% for field in document_upload_form %}
+                <div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+              {% endfor %}
+            </div>
+            <div class="form-actions"><button type="submit" class="button">Upload document →</button></div>
+          </form>
+        </div>
+      {% else %}
+        <p class="small-muted upload-permission-note">Only workspace owners and admins can add or replace company documents. Members can attach existing evidence to requirements.</p>
+      {% endif %}
     </section>
   </div>
   <aside class="detail-side">
@@ -72,7 +216,7 @@
     </section>
     <section class="card" style="background:#f2f8f5">
       <h3>Keep your record current</h3>
-      <p class="small-muted">Update the bid decision and pipeline stage as your team reviews eligibility, documents, approvals and submission readiness.</p>
+      <p class="small-muted">Assign each requirement to an owner, use evidence from the private library, then capture a human review. Every key action is recorded in the bid activity timeline.</p>
     </section>
   </aside>
 </div>
