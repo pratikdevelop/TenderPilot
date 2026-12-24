@@ -4,7 +4,12 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.organizations.models import CompanyDocument, Organization, OrganizationActivity, OrganizationMembership
+from apps.organizations.models import (
+    CompanyDocument,
+    Organization,
+    OrganizationActivity,
+    OrganizationMembership,
+)
 
 
 def make_user(username, email):

@@ -268,7 +268,7 @@ def _source_pages(tender):
     for source in sources:
         if remaining <= 0:
             break
-        snippet = source["text"][:remaining]
+        snippet = _redact_obvious_identifiers(source["text"][:remaining])[:remaining]
         if snippet.strip():
             limited.append({
                 "document": source["document"],

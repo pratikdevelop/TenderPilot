@@ -377,3 +377,26 @@ def test_ai_report_is_marked_stale_when_a_tender_document_is_added(monkeypatch):
     report, _ = analyze_workspace_tender(tender, workspace, [], owner)
     TenderDocument.objects.create(tender=tender, title="Revised tender terms", extracted_text="Revised clause 2.1 applies.")
     assert analysis_is_stale(report, tender, workspace, [])
+
+@pytest.mark.django_db
+def test_tender_source_identifiers_are_redacted_before_ai_provider_input():
+    from apps.tenders.ai import _source_pages
+
+    tender = make_tender("AI-TENDER-REDACTION")
+    tender.description = (
+        "Vendor details: PAN ABCDE1234F, GSTIN 23ABCDE1234F1Z5, "
+        "Aadhaar 1234 5678 9012, email supplier@example.com, phone 9876543210."
+    )
+    tender.save()
+    source_text = "\\n".join(item["text"] for item in _source_pages(tender))
+    for identifier in (
+        "ABCDE1234F",
+        "23ABCDE1234F1Z5",
+        "1234 5678 9012",
+        "supplier@example.com",
+        "9876543210",
+    ):
+        assert identifier not in source_text
+    assert "[REDACTED PAN]" in source_text
+    assert "[REDACTED GSTIN]" in source_text
+    assert "[REDACTED EMAIL]" in source_text
