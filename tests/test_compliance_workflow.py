@@ -7,7 +7,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.bids.models import Bid
+from apps.bids.models import Bid, BidActivity
 from apps.compliance.models import ComplianceItem
 from apps.organizations.models import (
     CompanyDocument,
@@ -261,3 +261,101 @@ def test_document_upload_rejects_mismatched_file_signature(client, tmp_path):
 
     assert response.status_code == 400
     assert not CompanyDocument.objects.filter(organization=workspace).exists()
+
+
+
+@pytest.mark.django_db
+def test_workspace_admin_can_verify_and_reopen_company_evidence(client, tmp_path):
+    owner = make_user("evidence-verify-owner", "evidence-verify-owner@example.com")
+    member = make_user("evidence-verify-member", "evidence-verify-member@example.com")
+    outsider = make_user("evidence-verify-outsider", "evidence-verify-outsider@example.com")
+    workspace = make_workspace(owner, "Evidence verification workspace")
+    add_member(workspace, member)
+    bid, _requirement = make_bid(workspace, owner, "EVIDENCE-VERIFY")
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        document = CompanyDocument.objects.create(
+            organization=workspace,
+            document_type=CompanyDocument.DocumentType.GST_CERTIFICATE,
+            original_filename="gst-certificate.pdf",
+            file=SimpleUploadedFile(
+                "gst-certificate.pdf",
+                b"%PDF-1.7\\nprivate evidence",
+                content_type="application/pdf",
+            ),
+        )
+        verify_url = reverse(
+            "workspace_verify_company_document",
+            args=(workspace.pk, bid.pk, document.pk),
+        )
+
+        client.force_login(member)
+        assert client.post(verify_url).status_code == 403
+
+        client.force_login(owner)
+        assert client.post(verify_url).status_code == 302
+        document.refresh_from_db()
+        assert document.is_verified is True
+        assert document.verified_by_id == owner.pk
+        assert document.verified_at is not None
+        assert bid.activities.filter(
+            event_type=BidActivity.EventType.EVIDENCE_VERIFIED,
+            actor=owner,
+        ).exists()
+
+        detail = client.get(reverse("workspace_bid_detail", args=(workspace.pk, bid.pk)))
+        assert b"Workspace verified by" in detail.content
+        assert b"Reopen verification" in detail.content
+
+        assert client.post(verify_url).status_code == 302
+        document.refresh_from_db()
+        assert document.is_verified is False
+        assert document.verified_by is None
+        assert document.verified_at is None
+        assert bid.activities.filter(
+            event_type=BidActivity.EventType.EVIDENCE_REOPENED,
+            actor=owner,
+        ).exists()
+
+        client.force_login(outsider)
+        assert client.post(verify_url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_expired_or_missing_company_evidence_cannot_be_verified(client, tmp_path):
+    owner = make_user("evidence-expiry-owner", "evidence-expiry-owner@example.com")
+    workspace = make_workspace(owner, "Evidence expiry workspace")
+    bid, _requirement = make_bid(workspace, owner, "EVIDENCE-EXPIRY")
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        expired = CompanyDocument.objects.create(
+            organization=workspace,
+            document_type=CompanyDocument.DocumentType.GST_CERTIFICATE,
+            original_filename="expired.pdf",
+            expires_on=timezone.localdate() - timedelta(days=1),
+            file=SimpleUploadedFile(
+                "expired.pdf",
+                b"%PDF-1.7\\nexpired evidence",
+                content_type="application/pdf",
+            ),
+        )
+        no_file = CompanyDocument.objects.create(
+            organization=workspace,
+            document_type=CompanyDocument.DocumentType.OTHER,
+            original_filename="missing.pdf",
+        )
+        client.force_login(owner)
+        expired_url = reverse(
+            "workspace_verify_company_document",
+            args=(workspace.pk, bid.pk, expired.pk),
+        )
+        no_file_url = reverse(
+            "workspace_verify_company_document",
+            args=(workspace.pk, bid.pk, no_file.pk),
+        )
+        assert client.post(expired_url).status_code == 302
+        assert client.post(no_file_url).status_code == 302
+        expired.refresh_from_db()
+        no_file.refresh_from_db()
+        assert expired.is_verified is False
+        assert no_file.is_verified is False

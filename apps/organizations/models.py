@@ -122,6 +122,7 @@ class CompanyDocument(models.Model):
     expires_on = models.DateField(null=True, blank=True)
     is_verified = models.BooleanField(default=False)
     verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="verified_company_documents")
+    verified_at = models.DateTimeField(null=True, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

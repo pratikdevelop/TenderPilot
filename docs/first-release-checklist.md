@@ -12,6 +12,7 @@ This release is an invite-only pilot, not a public self-service SaaS launch.
 - [ ] Bid creation, decisions, stages, checklist, reviewer assignment, evidence upload/download, human verification and activity history work end-to-end.
 - [ ] AI Tender Brief and Eligibility Match is tested on a representative tender PDF with page references and verbatim source quotes.
 - [ ] AI data-sharing consent is required; selected evidence is workspace-scoped and identifier redaction is checked.
+- [ ] Workspace owners/admins can verify and reopen company evidence; the reviewer and timestamp are audited. Expired or missing-file evidence cannot be verified.
 - [ ] AI does not mark a requirement verified or approve a bid automatically; an admin reviews all findings.
 
 ## Security and data

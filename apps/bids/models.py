@@ -47,6 +47,8 @@ class BidActivity(models.Model):
         REVIEWER_ASSIGNED = "reviewer_assigned", "Reviewer assigned"
         REVIEWER_UNASSIGNED = "reviewer_unassigned", "Reviewer unassigned"
         EVIDENCE_UPLOADED = "evidence_uploaded", "Evidence uploaded"
+        EVIDENCE_VERIFIED = "evidence_verified", "Company evidence verified"
+        EVIDENCE_REOPENED = "evidence_reopened", "Company evidence verification reopened"
         COMPLIANCE_VERIFIED = "compliance_verified", "Requirement verified"
         COMPLIANCE_REOPENED = "compliance_reopened", "Verification reopened"
 

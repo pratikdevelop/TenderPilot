@@ -21,6 +21,7 @@ from apps.organizations.access import (
     user_has_workspace_role,
 )
 from apps.organizations.forms import CompanyDocumentUploadForm
+from apps.organizations.models import CompanyDocument
 from apps.tenders.models import Tender
 
 from .forms import BidUpdateForm
@@ -274,6 +275,53 @@ def bid_detail(request, pk, bid_id):
         ), status=400)
 
     return render(request, "bids/detail.html", _bid_detail_context(request, workspace, bid))
+
+
+
+@login_required(login_url="auth_login")
+@require_POST
+def verify_company_document(request, pk, bid_id, document_id):
+    """Let workspace owners/admins verify private company evidence with an audit trail."""
+    workspace = _workspace(request.user, pk)
+    if not user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES):
+        raise PermissionDenied
+    bid = _bid_for_workspace(request.user, workspace, bid_id)
+    document = get_object_or_404(
+        CompanyDocument.objects.filter(organization=workspace),
+        pk=document_id,
+    )
+
+    if document.is_verified:
+        document.is_verified = False
+        document.verified_by = None
+        document.verified_at = None
+        event_type = BidActivity.EventType.EVIDENCE_REOPENED
+        summary = f"Reopened verification for {document.get_document_type_display()} company evidence."
+        success_message = "Company evidence verification was reopened."
+    else:
+        if not document.file:
+            messages.error(request, "Upload a file before verifying this company evidence.")
+            return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+        if document.expires_on and document.expires_on < timezone.localdate():
+            messages.error(request, "Expired company evidence cannot be verified.")
+            return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+        document.is_verified = True
+        document.verified_by = request.user
+        document.verified_at = timezone.now()
+        event_type = BidActivity.EventType.EVIDENCE_VERIFIED
+        summary = f"Verified {document.get_document_type_display()} company evidence."
+        success_message = "Company evidence was marked as workspace verified."
+
+    document.save(update_fields=("is_verified", "verified_by", "verified_at"))
+    _record_activity(
+        bid,
+        request.user,
+        event_type,
+        summary,
+        {"document_id": document.pk, "document_type": document.document_type},
+    )
+    messages.success(request, success_message)
+    return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
 
 
 @login_required(login_url="auth_login")

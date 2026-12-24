@@ -279,6 +279,7 @@ def _evidence_context(organization, documents):
             "title": label,
             "document_type": document.get_document_type_display(),
             "verified_by_workspace_admin": bool(document.is_verified),
+            "verified_at": document.verified_at.isoformat() if document.verified_at else "not verified",
             "issued_on": document.issued_on.isoformat() if document.issued_on else "not specified",
             "expires_on": document.expires_on.isoformat() if document.expires_on else "not specified",
             "expiry_status": expiry_status,

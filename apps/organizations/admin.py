@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.db import models
+from django.utils import timezone
 
 from .access import WORKSPACE_ADMIN_ROLES
 from .admin_mixins import WorkspaceScopedAdminMixin
@@ -17,7 +18,7 @@ class CompanyDocumentInline(admin.TabularInline):
     model = CompanyDocument
     formfield_overrides = {models.FileField: {"widget": forms.FileInput}}
     extra = 0
-    readonly_fields = ("is_verified", "verified_by")
+    readonly_fields = ("is_verified", "verified_by", "verified_at")
 
 
 @admin.register(Organization)
@@ -52,10 +53,15 @@ class CompanyDocumentAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
 
     list_display = ("organization", "document_type", "is_verified", "expires_on")
     list_filter = ("document_type", "is_verified")
-    readonly_fields = ("verified_by",)
+    readonly_fields = ("verified_by", "verified_at")
 
     def save_model(self, request, obj, form, change):
-        obj.verified_by = request.user if obj.is_verified else None
+        if obj.is_verified:
+            obj.verified_by = request.user
+            obj.verified_at = obj.verified_at or timezone.now()
+        else:
+            obj.verified_by = None
+            obj.verified_at = None
         super().save_model(request, obj, form, change)
 
 

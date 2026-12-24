@@ -35,7 +35,7 @@
                 <input type="checkbox" name="evidence_document_ids" value="{{ document.pk }}" {% if ai_analysis and document.pk in ai_analysis.evidence_document_ids %}checked{% endif %}>
                 <span class="member-ident">
                   <strong>{{ document.original_filename|default:document.get_document_type_display }}</strong>
-                  <span>{{ document.get_document_type_display }} · {% if document.is_verified %}Workspace verified{% else %}Not yet verified{% endif %}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</span>
+                  <span>{{ document.get_document_type_display }} · {% if document.is_verified %}Workspace verified by {{ document.verified_by.get_full_name|default:document.verified_by.email|default:document.verified_by.username|default:"admin" }}{% else %}Not yet verified by a workspace admin{% endif %}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</span>
                 </span>
               </label>
             {% empty %}

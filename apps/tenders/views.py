@@ -140,7 +140,7 @@ def tender_detail(request, pk, tender_id):
     ai_evidence_documents = CompanyDocument.objects.filter(
         organization=workspace,
         file__iendswith=".pdf",
-    ).order_by("-created_at")[:10]
+    ).select_related("verified_by").order_by("-created_at")[:10]
     return render(
         request,
         "tenders/detail.html",

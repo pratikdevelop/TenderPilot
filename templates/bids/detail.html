@@ -165,10 +165,20 @@
             <div class="evidence-document-copy">
               <strong>{{ document.original_filename|default:document.get_document_type_display }}</strong>
               <small>{{ document.get_document_type_display }}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</small>
-              {% if document.is_verified %}<span class="verification-label">✓ Workspace verified</span>{% endif %}
+              {% if document.is_verified %}
+                <span class="verification-label">✓ Workspace verified{% if document.verified_by %} by {{ document.verified_by.get_full_name|default:document.verified_by.email|default:document.verified_by.username }}{% endif %}{% if document.verified_at %} · {{ document.verified_at|date:"M j, Y · H:i" }}{% endif %}</span>
+              {% else %}
+                <span class="small-muted">Not yet verified by a workspace admin</span>
+              {% endif %}
             </div>
             {% if document.file %}
               <a class="button-quiet" href="{% url 'workspace_document_download' workspace.pk document.pk %}">Download ↗</a>
+              {% if can_upload_documents %}
+                <form method="post" action="{% url 'workspace_verify_company_document' workspace.pk bid.pk document.pk %}">
+                  {% csrf_token %}
+                  <button class="button-quiet" type="submit">{% if document.is_verified %}Reopen verification{% else %}Verify evidence{% endif %}</button>
+                </form>
+              {% endif %}
             {% else %}
               <span class="small-muted">No file</span>
             {% endif %}
