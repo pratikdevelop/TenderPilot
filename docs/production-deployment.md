@@ -53,7 +53,7 @@ Never commit secrets or paste credentials into GitHub issues, commit messages, o
 
 1. Render builds the committed Dockerfile. The image generates the WhiteNoise compressed static manifest during the build.
 2. Render runs `python manage.py migrate --noinput` in the web service's pre-deploy step. Do not also run migrations from the Gunicorn start command or concurrently from another service.
-3. Render starts Gunicorn on the assigned `PORT` and checks `/health/ready/` before routing traffic.
+3. Render starts Gunicorn on the assigned `PORT` and checks `/health/ready/` before routing traffic. The container entrypoint fixes the mounted media directory's ownership and then drops to the unprivileged `tenderpilot` user before running Django.
 4. Confirm `/health/live/` and `/health/ready/` return success, then confirm login, CSS, JavaScript, and the Django admin load without missing static assets.
 5. Complete the smoke test below before inviting the pilot cohort.
 
