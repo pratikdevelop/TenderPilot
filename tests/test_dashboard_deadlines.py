@@ -80,7 +80,7 @@ def test_dashboard_deadline_queue_only_shows_active_bids_from_accessible_workspa
 @pytest.mark.django_db
 def test_dashboard_deadline_queue_is_empty_for_user_without_bids(client):
     user = make_user("deadline-empty", "deadline-empty@example.com")
-    workspace = make_workspace(user, "Empty workspace")
+    make_workspace(user, "Empty workspace")
     client.force_login(user)
 
     response = client.get(reverse("dashboard"))

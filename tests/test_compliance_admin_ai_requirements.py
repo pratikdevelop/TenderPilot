@@ -2,9 +2,14 @@ from django.contrib import admin
 from django.test import RequestFactory
 
 from apps.compliance.models import ComplianceItem
-from apps.organizations.models import Organization, OrganizationMembership
-from apps.tenders.models import Tender, TenderWorkspaceAnalysis, WorkspaceTenderRequirement
-from tests.test_ai_checklist_import import make_user, make_workspace, make_tender, make_analysis
+from apps.organizations.models import OrganizationMembership
+from apps.tenders.models import WorkspaceTenderRequirement
+from tests.test_ai_checklist_import import (
+    make_analysis,
+    make_tender,
+    make_user,
+    make_workspace,
+)
 
 
 def test_compliance_admin_workspace_requirement_selector_is_scoped_to_writable_workspaces(db):
