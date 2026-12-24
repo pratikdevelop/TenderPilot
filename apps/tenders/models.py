@@ -128,3 +128,40 @@ class TenderWorkspaceAnalysis(models.Model):
 
     def __str__(self):
         return f"AI analysis: {self.organization_id} / {self.tender_id}"
+
+
+
+class WorkspaceTenderRequirement(models.Model):
+    """AI-extracted tender requirement imported into one workspace's bid workflow."""
+
+    analysis = models.ForeignKey(
+        TenderWorkspaceAnalysis,
+        on_delete=models.CASCADE,
+        related_name="requirements",
+    )
+    source_fingerprint = models.CharField(max_length=64, db_index=True)
+    source_index = models.PositiveSmallIntegerField()
+    category = models.CharField(
+        max_length=20,
+        choices=TenderRequirement.Category.choices,
+        default=TenderRequirement.Category.OTHER,
+    )
+    clause_reference = models.CharField(max_length=100, blank=True)
+    description = models.TextField()
+    mandatory = models.BooleanField(default=True)
+    source_document = models.CharField(max_length=255, blank=True)
+    source_page = models.PositiveIntegerField(null=True, blank=True)
+    source_quote = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["category", "source_index", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("analysis", "source_fingerprint", "source_index"),
+                name="uniq_ai_workspace_requirement_version",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.analysis_id}: {self.description[:80]}"
