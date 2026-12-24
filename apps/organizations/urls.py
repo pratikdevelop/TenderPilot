@@ -10,6 +10,7 @@ urlpatterns = [
     path("<int:pk>/", views.workspace_detail, name="workspace_detail"),
     path("<int:pk>/tenders/", tender_views.tender_list, name="workspace_tender_list"),
     path("<int:pk>/tenders/<int:tender_id>/", tender_views.tender_detail, name="workspace_tender_detail"),
+    path("<int:pk>/tenders/<int:tender_id>/ai-analyze/", tender_views.analyze_tender, name="workspace_tender_ai_analyze"),
     path("<int:pk>/tenders/<int:tender_id>/start-bid/", bid_views.start_bid, name="workspace_start_bid"),
     path("<int:pk>/bids/", bid_views.bid_list, name="workspace_bid_list"),
     path("<int:pk>/bids/<int:bid_id>/", bid_views.bid_detail, name="workspace_bid_detail"),

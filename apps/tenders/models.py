@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -83,3 +84,45 @@ class TenderRequirement(models.Model):
 
     def __str__(self):
         return f"{self.tender_id}: {self.description[:80]}"
+
+
+class TenderWorkspaceAnalysis(models.Model):
+    """Latest AI report for one tender inside one private workspace."""
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.CASCADE,
+        related_name="tender_ai_analyses",
+    )
+    tender = models.ForeignKey(
+        Tender,
+        on_delete=models.CASCADE,
+        related_name="workspace_ai_analyses",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="created_tender_ai_analyses",
+    )
+    result = models.JSONField(default=dict)
+    model_name = models.CharField(max_length=120)
+    source_fingerprint = models.CharField(max_length=64, db_index=True)
+    evidence_document_ids = models.JSONField(default=list, blank=True)
+    consented_at = models.DateTimeField()
+    generated_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-generated_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "tender"),
+                name="uniq_workspace_tender_ai_analysis",
+            )
+        ]
+
+    def __str__(self):
+        return "AI analysis: {} / {}".format(self.organization_id, self.tender_id)

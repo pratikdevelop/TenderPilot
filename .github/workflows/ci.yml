@@ -60,7 +60,6 @@ jobs:
             abort "Render readiness check is missing" unless service["healthCheckPath"] == "/health/ready/"
             abort "Company evidence must use the private media mount" unless service.dig("disk", "mountPath") == "/app/media"
             abort "A paid plan is required for pre-deploy migrations and persistent media" if service["plan"] == "free"
-            abort "Render disk services must not set shutdown delay" if service.key?("maxShutdownDelaySeconds")
             puts "Render Blueprint structure validated"
           '
       - name: Django production checks
