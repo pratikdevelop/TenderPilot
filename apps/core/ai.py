@@ -19,7 +19,7 @@ def get_groq_client():
             "The Groq SDK is not installed. Install the optional ai dependency group."
         ) from exc
 
-    return Groq(api_key=settings.GROQ_API_KEY, timeout=60.0, max_retries=2)
+    return Groq(api_key=settings.GROQ_API_KEY, timeout=45.0, max_retries=0)
 
 
 def generate_chat_completion(messages, *, model=None, temperature=0.2):

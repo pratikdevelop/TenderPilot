@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.core.paginator import Paginator
+from django.http import FileResponse, Http404
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -22,7 +23,7 @@ from apps.organizations.access import (
 from apps.organizations.models import CompanyDocument, OrganizationMembership
 
 from .ai import TenderAIError, analyze_workspace_tender
-from .models import Tender, TenderWorkspaceAnalysis
+from .models import Tender, TenderDocument, TenderWorkspaceAnalysis
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +179,9 @@ def analyze_tender(request, pk, tender_id):
         return redirect("workspace_tender_detail", pk=workspace.pk, tender_id=tender.pk)
 
     selected_ids = request.POST.getlist("evidence_document_ids")
+    if any(not value.isdigit() for value in selected_ids):
+        messages.error(request, "Select valid company evidence documents.")
+        return redirect("workspace_tender_detail", pk=workspace.pk, tender_id=tender.pk)
     if len(selected_ids) > 5:
         messages.error(request, "Select no more than five company evidence PDFs.")
         return redirect("workspace_tender_detail", pk=workspace.pk, tender_id=tender.pk)
@@ -231,3 +235,23 @@ def analyze_tender(request, pk, tender_id):
                 "AI tender brief and eligibility match are ready. Review every source and result.",
             )
     return redirect("workspace_tender_detail", pk=workspace.pk, tender_id=tender.pk)
+
+
+@login_required(login_url="auth_login")
+@require_GET
+def download_tender_document(request, pk, tender_id, document_id):
+    """Serve a curated tender PDF only inside an authorized workspace."""
+    workspace = _workspace_for_request(request.user, pk)
+    tender = get_object_or_404(Tender, pk=tender_id)
+    document = get_object_or_404(TenderDocument, pk=document_id, tender=tender)
+    if not document.file:
+        raise Http404
+    response = FileResponse(
+        document.file.open("rb"),
+        as_attachment=True,
+        filename="tender-document-{}.pdf".format(document.pk),
+        content_type="application/pdf",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

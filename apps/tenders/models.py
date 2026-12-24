@@ -125,4 +125,4 @@ class TenderWorkspaceAnalysis(models.Model):
         ]
 
     def __str__(self):
-        return "AI analysis: {} / {}".format(self.organization_id, self.tender_id)
+        return f"AI analysis: {self.organization_id} / {self.tender_id}"

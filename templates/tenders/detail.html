@@ -12,105 +12,6 @@
   </div>
 </div>
 
-<section class="card" style="margin-bottom:1.25rem">
-  <div class="section-intro">
-    <div><p class="eyebrow">Tender intelligence</p><h2>AI Tender Brief & Eligibility Match</h2><p class="small-muted">Extract requirements from source documents and compare them with this workspace's selected company evidence.</p></div>
-    <span class="badge badge-blue">AI-assisted · Human reviewed</span>
-  </div>
-  {% if can_run_ai %}
-    {% if ai_enabled %}
-      <form method="post" action="{% url 'workspace_tender_ai_analyze' workspace.pk tender.pk %}">
-        {% csrf_token %}
-        <div class="form-field">
-          <strong>Select company evidence PDFs (optional)</strong>
-          <p class="small-muted">Choose up to five PDFs to compare with the tender. Only text extracted from the files you select is sent for this analysis.</p>
-          <div class="member-list">
-            {% for document in ai_evidence_documents %}
-              <label class="member-row" style="justify-content:flex-start;gap:.75rem">
-                <input type="checkbox" name="evidence_document_ids" value="{{ document.pk }}">
-                <span class="member-ident"><strong>{{ document.original_filename|default:document.get_document_type_display }}</strong><span>{{ document.get_document_type_display }} · {% if document.is_verified %}Workspace verified{% else %}Not yet verified{% endif %}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</span></span>
-              </label>
-            {% empty %}
-              <p class="small-muted">No PDF evidence is available in this workspace yet. You can still generate a tender brief using the company profile, but document matching will be limited.</p>
-            {% endfor %}
-          </div>
-        </div>
-        <div class="notice warning" style="margin:.75rem 0">
-          Privacy notice: when you run this analysis, TenderPilot sends the tender text, basic company profile and text from the PDFs you select to Groq for processing. Obvious PAN, GSTIN, Aadhaar-like 12-digit numbers, email addresses and phone numbers are masked where detected. Files remain in your private workspace storage. Do not select documents you are not authorised to share with the AI provider.
-        </div>
-        <label class="form-field" style="display:flex;align-items:flex-start;gap:.65rem">
-          <input type="checkbox" name="confirm_ai_data_sharing" required>
-          <span>I am authorised to share the selected document text and company profile with the configured AI provider for this analysis.</span>
-        </label>
-        <button type="submit" class="button">Generate AI brief & eligibility match →</button>
-      </form>
-    {% else %}
-      <div class="notice warning">AI analysis is not configured on this server. Add a Groq API key to enable this feature.</div>
-    {% endif %}
-  {% else %}
-    <p class="small-muted">A workspace owner, admin or member can run an AI analysis. You can review a report already generated for this workspace below.</p>
-  {% endif %}
-
-  {% if ai_analysis %}
-    <div class="divider" style="margin:1.25rem 0;border-top:1px solid var(--line)"></div>
-    <div class="section-intro">
-      <div><p class="eyebrow">Latest workspace report</p><h3>AI analysis</h3><p class="small-muted">Generated {{ ai_analysis.generated_at|date:"M j, Y · H:i" }}{% if ai_analysis.created_by %} by {{ ai_analysis.created_by.get_full_name|default:ai_analysis.created_by.email|default:ai_analysis.created_by.username }}{% endif %} · {{ ai_analysis.model_name }}</p></div>
-      {% if ai_analysis.result.readiness_status == "potentially_ready" %}<span class="badge badge-green">Potentially supported</span>
-      {% elif ai_analysis.result.readiness_status == "gaps_found" %}<span class="badge badge-red">Gaps found</span>
-      {% else %}<span class="badge badge-amber">More information needed</span>{% endif %}
-    </div>
-    <p class="muted">{{ ai_analysis.result.summary }}</p>
-    <h3>Scope of work</h3><p class="muted">{{ ai_analysis.result.scope }}</p>
-    <p class="small-muted">{{ ai_analysis.result.readiness_note }}</p>
-
-    {% if ai_analysis.result.key_dates %}
-      <h3>Key dates and milestones</h3>
-      <div class="requirement-list">
-        {% for item in ai_analysis.result.key_dates %}
-          <div class="requirement-item"><span class="requirement-dot">◷</span><div class="requirement-copy"><strong>{{ item.label }}: {{ item.value }}</strong><small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% else %}, page reference unavailable{% endif %}</small><p>“{{ item.source_quote }}”</p></div></div>
-        {% endfor %}
-      </div>
-    {% endif %}
-
-    <h3 style="margin-top:1rem">Eligibility requirements and evidence match</h3>
-    <div class="requirement-list">
-      {% for item in ai_analysis.result.requirements %}
-        <div class="requirement-item">
-          <span class="requirement-dot">{% if item.match.status == "supported" %}✓{% elif item.match.status == "gap" %}!{% else %}?{% endif %}</span>
-          <div class="requirement-copy">
-            <div class="button-row" style="justify-content:space-between"><strong>{{ item.description }}</strong>
-              {% if item.match.status == "supported" %}<span class="badge badge-green">Evidence supports</span>
-              {% elif item.match.status == "gap" %}<span class="badge badge-red">Potential gap</span>
-              {% elif item.match.status == "missing_evidence" %}<span class="badge badge-amber">Evidence missing</span>
-              {% else %}<span class="badge badge-neutral">Needs review</span>{% endif %}
-            </div>
-            <small>{{ item.category|title }}{% if item.clause_reference %} · Clause {{ item.clause_reference }}{% endif %} · {% if item.mandatory %}Mandatory{% else %}Optional{% endif %}</small>
-            <p>{{ item.match.explanation }}</p>
-            {% if item.match.evidence_titles %}<small>Evidence considered: {{ item.match.evidence_titles|join:", " }}</small>{% endif %}
-            {% if item.match.next_action %}<p><strong>Next action:</strong> {{ item.match.next_action }}</p>{% endif %}
-            <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% else %}, page reference unavailable{% endif %}</small>
-            <p>“{{ item.source_quote }}”</p>
-          </div>
-        </div>
-      {% empty %}
-        <p class="small-muted">The supplied tender text did not contain a clearly extractable eligibility requirement. Review the source notice manually.</p>
-      {% endfor %}
-    </div>
-
-    {% if ai_analysis.result.risks %}
-      <h3 style="margin-top:1rem">Clauses to review carefully</h3>
-      <div class="requirement-list">
-        {% for item in ai_analysis.result.risks %}
-          <div class="requirement-item"><span class="requirement-dot">!</span><div class="requirement-copy"><p>{{ item.description }}</p><small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% else %}, page reference unavailable{% endif %}</small><p>“{{ item.source_quote }}”</p></div></div>
-        {% endfor %}
-      </div>
-    {% endif %}
-    <div class="notice warning" style="margin-top:1rem">AI output is an advisory draft, not legal advice or proof of eligibility. Source quotes are checked against the supplied text. A workspace admin must independently review evidence and make all final decisions. AI never marks requirements as human verified.</div>
-  {% else %}
-    <div class="empty-state" style="margin-top:1rem"><span class="empty-icon">✦</span><h3>No AI report yet</h3><p>Run an analysis to get a source-referenced tender brief and a preliminary evidence match for this workspace.</p></div>
-  {% endif %}
-</section>
-
 <div class="detail-layout">
   <div class="detail-main">
     <section class="card">
@@ -131,11 +32,11 @@
     </section>
 
     <section class="card">
-      <div class="card-header"><div><h2>Requirements</h2><p class="small-muted">Curated tender clauses and eligibility checks.</p></div><span class="badge badge-neutral">{{ requirements|length }} items</span></div>
+      <div class="card-header"><div><h2>Requirements</h2><p class="small-muted">Extracted tender clauses and eligibility checks.</p></div><span class="badge badge-neutral">{{ requirements|length }} items</span></div>
       <div class="requirement-list">
         {% for requirement in requirements %}
           <div class="requirement-item"><span class="requirement-dot">{% if requirement.mandatory %}!{% else %}✓{% endif %}</span><div class="requirement-copy"><small>{{ requirement.get_category_display }}{% if requirement.clause_reference %} · {{ requirement.clause_reference }}{% endif %}{% if requirement.mandatory %} · Mandatory{% else %} · Optional{% endif %}</small><p>{{ requirement.description }}</p></div></div>
-        {% empty %}<p class="small-muted">No curated requirements have been added to this tender record yet. AI-extracted clauses above remain an advisory draft.</p>{% endfor %}
+        {% empty %}<p class="small-muted">No structured requirements have been extracted for this tender yet. Review the original documents before making a bid decision.</p>{% endfor %}
       </div>
     </section>
   </div>
@@ -159,10 +60,10 @@
       {% endif %}
     </section>
     <section class="card">
-      <div class="card-header"><div><h2>Source documents</h2><p class="small-muted">Files linked to this tender. Text-based PDFs can be analyzed by AI.</p></div><span class="badge badge-neutral">{{ documents|length }}</span></div>
+      <div class="card-header"><div><h2>Source documents</h2><p class="small-muted">Files linked to this tender.</p></div><span class="badge badge-neutral">{{ documents|length }}</span></div>
       {% for document in documents %}
-        <div class="member-row"><div class="member-ident"><strong>{{ document.title }}</strong><span>{{ document.page_count|default:"—" }} pages · {{ document.get_extraction_status_display|default:document.extraction_status }}</span></div>{% if document.source_url %}<a class="button-quiet" href="{{ document.source_url }}" target="_blank" rel="noopener noreferrer">Open ↗</a>{% elif document.file %}<span class="badge badge-neutral">Attached PDF</span>{% endif %}</div>
-      {% empty %}<p class="small-muted">No documents have been attached to this tender record yet. An operator must attach a PDF or provide extracted text before AI can analyze the full notice.</p>{% endfor %}
+        <div class="member-row"><div class="member-ident"><strong>{{ document.title }}</strong><span>{{ document.page_count|default:"—" }} pages · {{ document.get_extraction_status_display|default:document.extraction_status }}</span></div>{% if document.source_url %}<a class="button-quiet" href="{{ document.source_url }}" target="_blank" rel="noopener noreferrer">Open ↗</a>{% endif %}</div>
+      {% empty %}<p class="small-muted">No documents have been attached to this tender record yet. Check the original notice for downloadable files.</p>{% endfor %}
     </section>
   </aside>
 </div>

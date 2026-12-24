@@ -1,7 +1,6 @@
 """Workspace-scoped tender briefing and evidence matching."""
 import hashlib
 import json
-import logging
 import re
 from io import BytesIO
 
@@ -12,8 +11,6 @@ from pypdf import PdfReader
 from apps.core.ai import generate_structured_completion
 
 from .models import TenderDocument, TenderWorkspaceAnalysis
-
-logger = logging.getLogger(__name__)
 
 MAX_TENDER_DOCUMENTS = 8
 MAX_EVIDENCE_DOCUMENTS = 5
@@ -202,7 +199,7 @@ def _source_pages(tender):
 
     documents = list(TenderDocument.objects.filter(tender=tender).order_by("id")[:MAX_TENDER_DOCUMENTS])
     for document in documents:
-        label = "{} [tender document #{}]".format(document.title, document.pk)
+        label = f"{document.title} [tender document #{document.pk}]"
         pages = []
         file_name = getattr(document.file, "name", "") if document.file else ""
         if file_name.lower().endswith(".pdf"):
@@ -247,6 +244,8 @@ def _source_pages(tender):
 
 
 def _evidence_context(organization, documents):
+    if len(documents) > MAX_EVIDENCE_DOCUMENTS:
+        raise TenderAIError("Select no more than five company evidence PDFs.")
     today = timezone.localdate()
     profile = {
         "business_name": organization.legal_name or organization.name,
@@ -261,7 +260,7 @@ def _evidence_context(organization, documents):
     for document in documents:
         if not document.file or not document.file.name.lower().endswith(".pdf"):
             raise TenderAIError("Only uploaded PDF company evidence can be selected for AI matching.")
-        label = "Evidence #{} — {}".format(document.pk, document.get_document_type_display())
+        label = f"Evidence #{document.pk} — {document.get_document_type_display()}"
         pages = extract_pdf_pages(document.file)
         page_context = []
         for page in pages:
@@ -353,12 +352,12 @@ def _validate_result(result, sources, evidence):
         requirement["match"] = match
 
     statuses = [match_map[index]["status"] for index in range(len(requirements))]
-    if not statuses or any(status == "unclear" for status in statuses) or any(
-        status == "missing_evidence" for status in statuses
+    if any(status == "gap" for status in statuses):
+        readiness = "gaps_found"
+    elif not statuses or any(
+        status in {"unclear", "missing_evidence"} for status in statuses
     ):
         readiness = "insufficient_information"
-    elif any(status == "gap" for status in statuses):
-        readiness = "gaps_found"
     else:
         readiness = "potentially_ready"
     result["readiness_status"] = readiness
@@ -371,6 +370,7 @@ def analyze_workspace_tender(tender, organization, documents, user, consented_at
     sources = _source_pages(tender)
     profile, evidence = _evidence_context(organization, documents)
     input_payload = {
+        "model": settings.GROQ_MODEL,
         "tender_sources": sources,
         "company_profile": profile,
         "selected_company_evidence": evidence,
