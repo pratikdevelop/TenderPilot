@@ -21,7 +21,7 @@ from apps.organizations.access import (
     user_has_workspace_role,
 )
 from apps.organizations.forms import CompanyDocumentUploadForm
-from apps.organizations.models import CompanyDocument
+from apps.organizations.models import CompanyDocument, OrganizationActivity
 from apps.tenders.models import Tender
 
 from .forms import BidUpdateForm
@@ -225,6 +225,13 @@ def bid_detail(request, pk, bid_id):
                 document.organization = workspace
                 document.original_filename = upload_form.cleaned_data["file"].name
                 document.save()
+                OrganizationActivity.objects.create(
+                    organization=workspace,
+                    actor=request.user,
+                    event_type=OrganizationActivity.EventType.EVIDENCE_UPLOADED,
+                    summary=f"Uploaded {document.get_document_type_display()} to the company evidence library.",
+                    details={"document_id": document.pk, "document_type": document.document_type},
+                )
                 _record_activity(
                     bid, request.user, BidActivity.EventType.EVIDENCE_UPLOADED,
                     f"Uploaded {document.get_document_type_display()} to the company evidence library.",
@@ -312,7 +319,18 @@ def verify_company_document(request, pk, bid_id, document_id):
         summary = f"Verified {document.get_document_type_display()} company evidence."
         success_message = "Company evidence was marked as workspace verified."
 
-    document.save(update_fields=("is_verified", "verified_by", "verified_at"))
+    document.save(update_fields=("is_verified", "verified_by", "verified_at", "updated_at"))
+    OrganizationActivity.objects.create(
+        organization=workspace,
+        actor=request.user,
+        event_type=(
+            OrganizationActivity.EventType.EVIDENCE_REOPENED
+            if event_type == BidActivity.EventType.EVIDENCE_REOPENED
+            else OrganizationActivity.EventType.EVIDENCE_VERIFIED
+        ),
+        summary=summary,
+        details={"document_id": document.pk, "document_type": document.document_type},
+    )
     _record_activity(
         bid,
         request.user,

@@ -4,7 +4,10 @@ This release is an invite-only pilot, not a public self-service SaaS launch.
 
 ## Product and workflow
 - [ ] Pilot owner signs in with a verified Supabase identity.
-- [ ] Pilot owner creates a workspace and invites exact verified email addresses.
+- [ ] Pilot owner creates a workspace, can edit its company profile, and invites exact verified email addresses.
+- [ ] Company GSTIN/PAN formats are validated and the PAN embedded in a GSTIN must match the separate PAN field.
+- [ ] Owners/admins can upload, verify and reopen company evidence from the workspace-level library before starting a bid; members/viewers can only view and download it.
+- [ ] Workspace-level profile and evidence changes appear in the audit trail.
 - [ ] Invitation acceptance works for admin, member and viewer; expired, cancelled, reused and mismatched-email invitations are rejected.
 - [ ] Owner/admin/member/viewer permissions are verified with real accounts.
 - [ ] A user from one workspace cannot view, modify or download another workspace's bids, compliance items or company evidence.

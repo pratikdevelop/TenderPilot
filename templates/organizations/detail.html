@@ -39,7 +39,7 @@
 
 <div class="section-stack">
   <section class="card">
-    <div class="section-intro"><div><h2>Organization profile</h2><p class="small-muted">Business details used to keep your workspace organised.</p></div><span class="role-pill">{{ role|title }}</span></div>
+    <div class="section-intro"><div><h2>Organization profile</h2><p class="small-muted">Business details used to keep your workspace organised.</p></div><div class="button-row"><span class="role-pill">{{ role|title }}</span><a class="button-secondary" href="{% url 'workspace_settings' organization.pk %}">Edit profile & evidence →</a></div></div>
     <dl class="details">
       <dt>Legal name</dt><dd>{{ organization.legal_name|default:"Not provided" }}</dd>
       <dt>GSTIN</dt><dd>{{ organization.gstin|default:"Not provided" }}</dd>

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Company profile & evidence · {{ organization.name }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' organization.pk %}">{{ organization.name }}</a><span>/</span><span class="current">Company & evidence</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Workspace settings · {{ role|title }}</p><h1>Company profile & evidence</h1><p class="subtitle">Maintain your business identity and the documents TenderPilot uses to support bid readiness reviews.</p></div>
+  <a class="button-secondary" href="{% url 'workspace_detail' organization.pk %}">Back to workspace</a>
+</div>
+
+<section class="card section-stack">
+  <div class="section-intro"><div><h2>Company profile</h2><p class="small-muted">Keep legal identity and registered location up to date. GSTIN and PAN are format-checked and cross-checked.</p></div></div>
+  {% if can_manage %}
+    <form method="post" novalidate>
+      {% csrf_token %}<input type="hidden" name="form_kind" value="profile">
+      {% if profile_form.non_field_errors %}<div class="notice error">{{ profile_form.non_field_errors }}</div>{% endif %}
+      <div class="form-grid">
+        {% for field in profile_form %}
+          <div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+        {% endfor %}
+      </div>
+      <div class="form-actions"><button type="submit" class="button">Save company profile →</button><span class="small-muted">Only workspace owners and admins can edit.</span></div>
+    </form>
+  {% else %}
+    <dl class="detail-list">
+      <div class="detail-row"><dt>Workspace name</dt><dd>{{ organization.name }}</dd></div>
+      <div class="detail-row"><dt>Legal name</dt><dd>{{ organization.legal_name|default:"Not provided" }}</dd></div>
+      <div class="detail-row"><dt>GSTIN</dt><dd>{{ organization.gstin|default:"Not provided" }}</dd></div>
+      <div class="detail-row"><dt>PAN</dt><dd>{{ organization.pan|default:"Not provided" }}</dd></div>
+      <div class="detail-row"><dt>Registered location</dt><dd>{{ organization.registered_city|default:"Not provided" }}{% if organization.registered_state %}, {{ organization.registered_state }}{% endif %}</dd></div>
+      <div class="detail-row"><dt>Website</dt><dd>{{ organization.website|default:"Not provided" }}</dd></div>
+    </dl>
+  {% endif %}
+</section>
+
+<section class="card section-stack">
+  <div class="section-intro"><div><h2>Company evidence library</h2><p class="small-muted">Upload once and reuse documents across tenders and bids. Documents remain private to this workspace.</p></div><span class="badge badge-neutral">{{ company_documents|length }} shown</span></div>
+  {% if can_manage %}
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}<input type="hidden" name="form_kind" value="document_upload">
+      <div class="form-grid">
+        {% for field in document_upload_form %}
+          <div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+        {% endfor %}
+      </div>
+      <div class="form-actions"><button type="submit" class="button">Upload company evidence →</button><span class="small-muted">PDF, PNG or JPEG · 10 MB maximum. AI matching currently uses text-based PDFs.</span></div>
+    </form>
+  {% else %}
+    <p class="small-muted">You can view and download evidence. Ask a workspace owner or admin to upload or verify documents.</p>
+  {% endif %}
+  <div class="member-list">
+    {% for document in company_documents %}
+      <article class="member-row">
+        <div class="member-ident">
+          <strong>{{ document.original_filename|default:document.get_document_type_display }}</strong>
+          <span>{{ document.get_document_type_display }}{% if document.issued_on %} · Issued {{ document.issued_on|date:"M j, Y" }}{% endif %}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</span>
+          <span>{% if document.is_verified %}Workspace verified by {{ document.verified_by.get_full_name|default:document.verified_by.email|default:"admin" }}{% if document.verified_at %} on {{ document.verified_at|date:"M j, Y" }}{% endif %}{% elif document.is_expired %}<span class="badge badge-red">Expired · not verified</span>{% else %}<span class="badge badge-amber">Not verified</span>{% endif %}</span>
+        </div>
+        <div class="button-row">
+          {% if document.file %}<a class="button-quiet" href="{% url 'workspace_document_download' organization.pk document.pk %}">Download ↓</a>{% endif %}
+          {% if can_manage %}
+            <form method="post" action="{% url 'workspace_verify_company_document' organization.pk document.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="{% if document.is_verified %}button-secondary{% else %}button-quiet{% endif %}" {% if not document.is_verified and document.is_expired or not document.is_verified and not document.file %}disabled{% endif %}>{% if document.is_verified %}Reopen verification{% else %}Verify evidence{% endif %}</button>
+            </form>
+          {% endif %}
+        </div>
+      </article>
+    {% empty %}
+      <div class="empty-state"><span class="empty-icon">▤</span><h3>No company evidence uploaded</h3><p>Add GST, PAN, turnover, experience and registration documents here before assessing a tender. You no longer need to start a bid first.</p></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="section-intro"><div><h2>Workspace audit trail</h2><p class="small-muted">Profile and evidence changes are recorded without storing document contents or sensitive field values.</p></div></div>
+  <div class="member-list">
+    {% for activity in activity_page_obj %}
+      <div class="member-row"><div class="member-ident"><strong>{{ activity.summary }}</strong><span>{% if activity.actor %}{{ activity.actor.get_full_name|default:activity.actor.email|default:activity.actor.username }}{% else %}System{% endif %} · {{ activity.created_at|date:"M j, Y · H:i" }}</span></div><span class="badge badge-neutral">{{ activity.get_event_type_display }}</span></div>
+    {% empty %}<p class="small-muted">No company profile or evidence activity recorded yet.</p>{% endfor %}
+  </div>
+  {% if activity_page_obj.has_other_pages %}
+    <div class="pagination">{% if activity_page_obj.has_previous %}<a href="?activity_page={{ activity_page_obj.previous_page_number }}">← Newer</a>{% endif %}<span>Page {{ activity_page_obj.number }} of {{ activity_page_obj.paginator.num_pages }}</span>{% if activity_page_obj.has_next %}<a href="?activity_page={{ activity_page_obj.next_page_number }}">Older →</a>{% endif %}</div>
+  {% endif %}
+</section>
+{% endblock %}

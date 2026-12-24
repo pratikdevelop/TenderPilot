@@ -49,6 +49,7 @@
         <a class="nav-link {% if active_nav == 'workspace' %}active{% endif %}" href="{% url 'workspace_detail' workspace.pk %}"><span class="nav-symbol">⌂</span>Overview</a>
         <a class="nav-link {% if active_nav == 'tenders' %}active{% endif %}" href="{% url 'workspace_tender_list' workspace.pk %}"><span class="nav-symbol">◫</span>Tender library</a>
         <a class="nav-link {% if active_nav == 'bids' %}active{% endif %}" href="{% url 'workspace_bid_list' workspace.pk %}"><span class="nav-symbol">▤</span>Bid workspace</a>
+        <a class="nav-link {% if active_nav == 'settings' %}active{% endif %}" href="{% url 'workspace_settings' workspace.pk %}"><span class="nav-symbol">▧</span>Company & evidence</a>
         <a class="nav-link {% if active_nav == 'team' %}active{% endif %}" href="{% url 'workspace_detail' workspace.pk %}#team"><span class="nav-symbol">♧</span>Team & access</a>
       </nav>
       <div class="sidebar-kicker" style="margin-top:1.45rem">Account</div>
