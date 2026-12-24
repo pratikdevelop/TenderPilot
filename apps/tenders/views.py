@@ -22,7 +22,12 @@ from apps.organizations.access import (
 )
 from apps.organizations.models import CompanyDocument, OrganizationMembership
 
-from .ai import TenderAIError, analysis_is_stale, analyze_workspace_tender
+from .ai import (
+    TenderAIError,
+    TenderAIQuotaExceeded,
+    analysis_is_stale,
+    analyze_workspace_tender,
+)
 from .models import Tender, TenderDocument, TenderWorkspaceAnalysis
 
 logger = logging.getLogger(__name__)
@@ -220,6 +225,8 @@ def analyze_tender(request, pk, tender_id):
             request.user,
             consented_at=timezone.now(),
         )
+    except TenderAIQuotaExceeded as exc:
+        messages.warning(request, str(exc))
     except ImproperlyConfigured:
         messages.error(
             request,

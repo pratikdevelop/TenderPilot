@@ -165,3 +165,50 @@ class WorkspaceTenderRequirement(models.Model):
 
     def __str__(self):
         return f"{self.analysis_id}: {self.description[:80]}"
+
+
+class TenderAIUsage(models.Model):
+    """Durable record of AI provider attempts for pilot usage controls."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.CASCADE,
+        related_name="tender_ai_usage_events",
+    )
+    tender = models.ForeignKey(
+        Tender,
+        on_delete=models.CASCADE,
+        related_name="ai_usage_events",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tender_ai_usage_events",
+    )
+    source_fingerprint = models.CharField(max_length=64)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=("organization", "created_at"),
+                name="ai_usage_org_created_idx",
+            ),
+            models.Index(
+                fields=("user", "created_at"),
+                name="ai_usage_user_created_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"AI usage: {self.organization_id} / {self.tender_id} ({self.status})"

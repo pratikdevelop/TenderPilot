@@ -30,3 +30,8 @@ Workspace owners/admins can verify or reopen company evidence from the bid works
 ## Deployment
 
 Set GROQ_API_KEY on the Render web service. The optional GROQ_MODEL defaults to openai/gpt-oss-20b, which supports Groq strict Structured Outputs. Keep the key server-side and never send it to browser code.
+
+
+### AI usage protection
+
+Each workspace is limited to 12 new provider analyses per rolling hour and 40 per rolling 24 hours. Each member is limited to 5 per rolling hour and 20 per rolling 24 hours across workspaces. Reusing an unchanged report does not consume a provider attempt. Reservations are recorded in PostgreSQL and serialized on the workspace and member rows to prevent concurrent requests bypassing the limits.

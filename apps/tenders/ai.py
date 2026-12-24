@@ -2,15 +2,19 @@
 import hashlib
 import json
 import re
+from datetime import timedelta
 from io import BytesIO
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.utils import timezone
 from pypdf import PdfReader
 
 from apps.core.ai import generate_structured_completion
+from apps.organizations.models import Organization
 
-from .models import TenderDocument, TenderWorkspaceAnalysis
+from .models import TenderAIUsage, TenderDocument, TenderWorkspaceAnalysis
 
 MAX_TENDER_DOCUMENTS = 8
 MAX_EVIDENCE_DOCUMENTS = 5
@@ -18,6 +22,10 @@ MAX_PDF_BYTES = 10 * 1024 * 1024
 MAX_PDF_PAGES = 60
 MAX_TENDER_TEXT_CHARS = 48000
 MAX_EVIDENCE_TEXT_CHARS = 22000
+MAX_AI_REQUESTS_PER_WORKSPACE_HOUR = 12
+MAX_AI_REQUESTS_PER_WORKSPACE_DAY = 40
+MAX_AI_REQUESTS_PER_USER_HOUR = 5
+MAX_AI_REQUESTS_PER_USER_DAY = 20
 
 ANALYSIS_SCHEMA = {
     "type": "object",
@@ -121,6 +129,10 @@ ANALYSIS_SCHEMA = {
 
 class TenderAIError(Exception):
     """A safe, user-displayable error in the tender AI workflow."""
+
+
+class TenderAIQuotaExceeded(TenderAIError):
+    """The workspace or member has reached the configured AI usage limit."""
 
 
 def _normalise_text(value):
@@ -426,6 +438,56 @@ def _validate_result(result, sources, evidence):
     return result
 
 
+
+
+
+def _reserve_ai_usage_slot(organization, tender, user, source_fingerprint):
+    """Atomically reserve one provider attempt under workspace/member quotas."""
+    now = timezone.now()
+    hour_ago = now - timedelta(hours=1)
+    day_ago = now - timedelta(hours=24)
+
+    with transaction.atomic():
+        # Serialize reservations so concurrent requests cannot all pass the count check.
+        Organization.objects.select_for_update().only("pk").get(pk=organization.pk)
+        get_user_model().objects.select_for_update().only("pk").get(pk=user.pk)
+
+        workspace_usage = TenderAIUsage.objects.filter(organization=organization)
+        user_usage = TenderAIUsage.objects.filter(user=user)
+        if (
+            workspace_usage.filter(created_at__gte=hour_ago).count()
+            >= MAX_AI_REQUESTS_PER_WORKSPACE_HOUR
+            or workspace_usage.filter(created_at__gte=day_ago).count()
+            >= MAX_AI_REQUESTS_PER_WORKSPACE_DAY
+        ):
+            raise TenderAIQuotaExceeded(
+                "This workspace has reached its AI analysis limit. Try again later or contact the workspace owner."
+            )
+        if (
+            user_usage.filter(created_at__gte=hour_ago).count()
+            >= MAX_AI_REQUESTS_PER_USER_HOUR
+            or user_usage.filter(created_at__gte=day_ago).count()
+            >= MAX_AI_REQUESTS_PER_USER_DAY
+        ):
+            raise TenderAIQuotaExceeded(
+                "You have reached your AI analysis limit. Try again later."
+            )
+
+        return TenderAIUsage.objects.create(
+            organization=organization,
+            tender=tender,
+            user=user,
+            source_fingerprint=source_fingerprint,
+            status=TenderAIUsage.Status.PENDING,
+        )
+
+
+def _finish_ai_usage(event, status):
+    TenderAIUsage.objects.filter(pk=event.pk).update(
+        status=status,
+        finished_at=timezone.now(),
+    )
+
 def analyze_workspace_tender(tender, organization, documents, user, consented_at=None):
     """Generate or reuse a workspace-private AI brief and evidence match."""
     sources = _source_pages(tender)
@@ -447,6 +509,8 @@ def analyze_workspace_tender(tender, organization, documents, user, consented_at
     ).first()
     if existing and existing.source_fingerprint == fingerprint:
         return existing, True
+
+    usage_event = _reserve_ai_usage_slot(organization, tender, user, fingerprint)
 
     system_prompt = (
         "You are TenderPilot's procurement document analyst. Extract tender facts and assess "
@@ -475,30 +539,35 @@ def analyze_workspace_tender(tender, organization, documents, user, consented_at
         "company evidence. Return the requested structured JSON only.\n\n"
         + json.dumps(input_payload, ensure_ascii=False)
     )
-    result = generate_structured_completion(
-        [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        schema_name="tender_brief_and_eligibility",
-        schema=ANALYSIS_SCHEMA,
-        model=settings.GROQ_MODEL,
-        temperature=0.1,
-    )
-    result = _validate_result(result, sources, evidence)
+    try:
+        result = generate_structured_completion(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            schema_name="tender_brief_and_eligibility",
+            schema=ANALYSIS_SCHEMA,
+            model=settings.GROQ_MODEL,
+            temperature=0.1,
+        )
+        result = _validate_result(result, sources, evidence)
 
-    record, _created = TenderWorkspaceAnalysis.objects.update_or_create(
-        organization=organization,
-        tender=tender,
-        defaults={
-            "created_by": user,
-            "result": result,
-            "model_name": settings.GROQ_MODEL,
-            "source_fingerprint": fingerprint,
-            "evidence_document_ids": [document.pk for document in documents],
-            "source_versions": source_versions,
-            "consented_at": consented_at or timezone.now(),
-            "generated_at": timezone.now(),
-        },
-    )
+        record, _created = TenderWorkspaceAnalysis.objects.update_or_create(
+            organization=organization,
+            tender=tender,
+            defaults={
+                "created_by": user,
+                "result": result,
+                "model_name": settings.GROQ_MODEL,
+                "source_fingerprint": fingerprint,
+                "evidence_document_ids": [document.pk for document in documents],
+                "source_versions": source_versions,
+                "consented_at": consented_at or timezone.now(),
+                "generated_at": timezone.now(),
+            },
+        )
+    except Exception:
+        _finish_ai_usage(usage_event, TenderAIUsage.Status.FAILED)
+        raise
+    _finish_ai_usage(usage_event, TenderAIUsage.Status.SUCCEEDED)
     return record, False

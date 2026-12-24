@@ -8,11 +8,18 @@ from django.utils import timezone
 from apps.organizations.models import CompanyDocument, Organization, OrganizationMembership
 from apps.tenders.ai import (
     TenderAIError,
+    TenderAIQuotaExceeded,
     _redact_obvious_identifiers,
     _validate_result,
     analyze_workspace_tender,
 )
-from apps.tenders.models import Tender, TenderDocument, TenderRequirement, TenderWorkspaceAnalysis
+from apps.tenders.models import (
+    Tender,
+    TenderAIUsage,
+    TenderDocument,
+    TenderRequirement,
+    TenderWorkspaceAnalysis,
+)
 
 
 def make_user(username, email):
@@ -400,3 +407,73 @@ def test_tender_source_identifiers_are_redacted_before_ai_provider_input():
     assert "[REDACTED PAN]" in source_text
     assert "[REDACTED GSTIN]" in source_text
     assert "[REDACTED EMAIL]" in source_text
+
+
+@pytest.mark.django_db
+def test_successful_ai_analysis_records_completed_usage(monkeypatch):
+    owner = make_user("ai-usage-owner", "ai-usage-owner@example.com")
+    workspace = make_workspace(owner)
+    tender = make_tender("AI-USAGE-SUCCESS")
+    monkeypatch.setattr(
+        "apps.tenders.ai.generate_structured_completion",
+        lambda *args, **kwargs: sample_result(),
+    )
+
+    report, reused = analyze_workspace_tender(tender, workspace, [], owner)
+
+    usage = TenderAIUsage.objects.get(organization=workspace, tender=tender)
+    assert report.organization_id == workspace.pk
+    assert reused is False
+    assert usage.user_id == owner.pk
+    assert usage.status == TenderAIUsage.Status.SUCCEEDED
+    assert usage.finished_at is not None
+
+
+@pytest.mark.django_db
+def test_workspace_ai_usage_limit_blocks_provider_call(monkeypatch):
+    owner = make_user("ai-usage-limit-owner", "ai-usage-limit-owner@example.com")
+    workspace = make_workspace(owner)
+    tender = make_tender("AI-USAGE-LIMIT")
+    for _ in range(12):
+        TenderAIUsage.objects.create(
+            organization=workspace,
+            tender=tender,
+            user=owner,
+            source_fingerprint="a" * 64,
+            status=TenderAIUsage.Status.SUCCEEDED,
+        )
+
+    def provider_must_not_be_called(*args, **kwargs):
+        raise AssertionError("Provider must not be called after quota is reached.")
+
+    monkeypatch.setattr(
+        "apps.tenders.ai.generate_structured_completion",
+        provider_must_not_be_called,
+    )
+    with pytest.raises(TenderAIQuotaExceeded, match="workspace has reached"):
+        analyze_workspace_tender(tender, workspace, [], owner)
+    assert TenderAIUsage.objects.filter(organization=workspace).count() == 12
+
+
+@pytest.mark.django_db
+def test_user_ai_usage_limit_applies_across_workspaces(monkeypatch):
+    owner = make_user("ai-user-limit-owner", "ai-user-limit-owner@example.com")
+    workspace = make_workspace(owner, "Target workspace")
+    other_workspace = Organization.objects.create(name="Second workspace", owner=owner)
+    other_tender = make_tender("AI-USER-LIMIT-OTHER")
+    target_tender = make_tender("AI-USER-LIMIT-TARGET")
+    for _ in range(5):
+        TenderAIUsage.objects.create(
+            organization=other_workspace,
+            tender=other_tender,
+            user=owner,
+            source_fingerprint="b" * 64,
+            status=TenderAIUsage.Status.SUCCEEDED,
+        )
+    monkeypatch.setattr(
+        "apps.tenders.ai.generate_structured_completion",
+        lambda *args, **kwargs: sample_result(),
+    )
+    with pytest.raises(TenderAIQuotaExceeded, match="You have reached"):
+        analyze_workspace_tender(target_tender, workspace, [], owner)
+    assert not TenderAIUsage.objects.filter(organization=workspace).exists()
