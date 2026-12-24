@@ -75,13 +75,27 @@ def _ensure_compliance_items(bid, actor=None):
     current_analysis = TenderWorkspaceAnalysis.objects.filter(
         organization=bid.organization,
         tender=bid.tender,
-    ).only("pk", "source_fingerprint").first()
+    ).only(
+        "pk",
+        "source_fingerprint",
+        "source_versions",
+        "evidence_document_ids",
+    ).first()
     workspace_requirements = WorkspaceTenderRequirement.objects.none()
     if current_analysis:
-        workspace_requirements = WorkspaceTenderRequirement.objects.filter(
-            analysis=current_analysis,
-            source_fingerprint=current_analysis.source_fingerprint,
-        ).select_related("analysis")
+        selected_evidence = list(
+            CompanyDocument.objects.filter(
+                organization=bid.organization,
+                pk__in=current_analysis.evidence_document_ids,
+            ).select_related("verified_by")
+        )
+        if not analysis_is_stale(
+            current_analysis, bid.tender, bid.organization, selected_evidence
+        ):
+            workspace_requirements = WorkspaceTenderRequirement.objects.filter(
+                analysis=current_analysis,
+                source_fingerprint=current_analysis.source_fingerprint,
+            ).select_related("analysis")
     for requirement in workspace_requirements:
         _item, was_created = ComplianceItem.objects.get_or_create(
             bid=bid, workspace_requirement=requirement

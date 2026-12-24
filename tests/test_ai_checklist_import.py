@@ -200,3 +200,32 @@ def test_new_bid_checklist_uses_only_current_ai_requirement_version(client):
         bid=bid, workspace_requirement=current_requirement
     ).count() == 1
     assert b"Current source: submit audited turnover statements." in response.content
+
+
+@pytest.mark.django_db
+def test_stale_ai_requirements_are_not_auto_materialized_into_new_bids(client):
+    owner = make_user("ai-stale-auto-owner", "ai-stale-auto-owner@example.com")
+    workspace = make_workspace(owner, "AI stale auto workspace")
+    tender = make_tender("AI-STALE-AUTO-MATERIALIZE")
+    bid = Bid.objects.create(organization=workspace, tender=tender, created_by=owner)
+    analysis = make_analysis(tender, workspace, owner)
+    stale_requirement = WorkspaceTenderRequirement.objects.create(
+        analysis=analysis,
+        source_fingerprint=analysis.source_fingerprint,
+        source_index=0,
+        description="Old AI clause must not be copied to a new bid.",
+        source_document="Old tender document",
+        source_page=3,
+        source_quote="The old clause from the tender document.",
+    )
+    workspace.legal_name = "Updated Supplies Private Limited"
+    workspace.save(update_fields=("legal_name", "updated_at"))
+    client.force_login(owner)
+
+    response = client.get(reverse("workspace_bid_detail", args=(workspace.pk, bid.pk)))
+
+    assert response.status_code == 200
+    assert b"out of date" in response.content
+    assert not ComplianceItem.objects.filter(
+        bid=bid, workspace_requirement=stale_requirement
+    ).exists()
