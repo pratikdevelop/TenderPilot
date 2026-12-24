@@ -63,8 +63,17 @@ def test_dashboard_deadline_queue_only_shows_active_bids_from_accessible_workspa
         "workspace_bid_detail", args=(other_workspace.pk, foreign_bid.pk)
     )
     assert foreign_bid_url.encode() not in response.content
-    assert b"NO-BID-DUE" not in response.content
-    assert b"SUBMITTED-DUE" not in response.content
+    deadline_section = response.content.split(b'id="deadline-watch"', 1)[1].split(
+        b'id="recent-work"', 1
+    )[0]
+    own_bid_url = reverse("workspace_bid_detail", args=(own_workspace.pk, own_bid.pk))
+    no_bid = Bid.objects.get(tender__source_reference="NO-BID-DUE")
+    submitted = Bid.objects.get(tender__source_reference="SUBMITTED-DUE")
+    no_bid_url = reverse("workspace_bid_detail", args=(own_workspace.pk, no_bid.pk))
+    submitted_url = reverse("workspace_bid_detail", args=(own_workspace.pk, submitted.pk))
+    assert own_bid_url.encode() in deadline_section
+    assert no_bid_url.encode() not in deadline_section
+    assert submitted_url.encode() not in deadline_section
     assert b"Upcoming bid deadlines" in response.content
 
 
