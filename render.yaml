@@ -12,7 +12,6 @@ services:
     dockerContext: .
     preDeployCommand: python manage.py migrate --noinput
     healthCheckPath: /health/ready/
-    maxShutdownDelaySeconds: 60
     disk:
       name: tenderpilot-private-media
       mountPath: /app/media
