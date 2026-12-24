@@ -27,7 +27,6 @@ ANALYSIS_SCHEMA = {
         "readiness_note": {"type": "string"},
         "key_dates": {
             "type": "array",
-            "maxItems": 10,
             "items": {
                 "type": "object",
                 "properties": {
@@ -45,7 +44,6 @@ ANALYSIS_SCHEMA = {
         },
         "requirements": {
             "type": "array",
-            "maxItems": 30,
             "items": {
                 "type": "object",
                 "properties": {
@@ -305,6 +303,15 @@ def _validate_citation(item, source_map):
 
 
 def _validate_result(result, sources, evidence):
+    if (
+        len(result.get("key_dates", [])) > 10
+        or len(result.get("requirements", [])) > 30
+        or len(result.get("risks", [])) > 10
+        or len(result.get("matches", [])) > 30
+    ):
+        raise TenderAIError(
+            "The AI returned more findings than TenderPilot can safely review. Please retry."
+        )
     source_map = {
         (item["document"], item["page"]): item["text"]
         for item in sources
