@@ -13,7 +13,11 @@ This release is an invite-only pilot, not a public self-service SaaS launch.
 - [ ] A user from one workspace cannot view, modify or download another workspace's bids, compliance items or company evidence.
 - [ ] Tender records are curated and checked by an operator; source URL, reference, deadline, status and last-checked time are accurate.
 - [ ] Bid creation, decisions, stages, checklist, reviewer assignment, evidence upload/download, human verification and activity history work end-to-end.
+- [ ] Dashboard deadline queue shows only the signed-in user's active bid deadlines, not another workspace's private bid links or no-bid/submitted records.
 - [ ] AI Tender Brief and Eligibility Match is tested on a representative tender PDF with page references and verbatim source quotes.
+- [ ] AI reports show an out-of-date warning when tender content, company profile, selected evidence, verification or evidence expiry changes.
+- [ ] Reviewed AI requirements can be imported into the bid compliance checklist; repeat imports are idempotent, viewers are denied, stale reports are rejected and other workspaces stay isolated.
+- [ ] AI provider requests are limited per member and workspace; unchanged report reuse does not consume a provider attempt.
 - [ ] AI data-sharing consent is required; selected evidence is workspace-scoped and identifier redaction is checked.
 - [ ] Workspace owners/admins can verify and reopen company evidence; the reviewer and timestamp are audited. Expired or missing-file evidence cannot be verified.
 - [ ] AI does not mark a requirement verified or approve a bid automatically; an admin reviews all findings.

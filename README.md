@@ -12,9 +12,12 @@ TenderPilot's first release is an **invite-only pilot (v0.1.0)** for a small gro
 - A curated shared tender catalogue with search and filtering.
 - Bid decisions, stages, internal references and proposed amounts.
 - Requirement checklists, reviewer assignment and owner/admin human verification.
-- Private company evidence upload/download with workspace authorization.
-- A paginated bid activity timeline recording key workflow events.
-- AI Tender Brief and preliminary eligibility matching with source-page quotes when Groq is configured.
+- Editable company profiles and a reusable workspace evidence library with owner/admin verification and private downloads.
+- A paginated bid activity timeline and workspace-level company profile/evidence audit trail.
+- AI Tender Brief, source-page quotes, preliminary eligibility matching and stale-report warnings when Groq is configured.
+- Reviewed AI-extracted requirements imported into workspace-private bid compliance checklists.
+- Durable AI usage limits per member and workspace to protect provider spend.
+- A dashboard deadline queue scoped to each member's active bids.
 
 The tender catalogue must be populated and maintained through trusted operational processes. It is not yet an automated, comprehensive or real-time feed of all procurement sources. AI output is advisory only.
 
@@ -59,4 +62,4 @@ Follow the [Render deployment runbook](docs/production-deployment.md) and [go/no
 
 ## Boundaries of this pilot
 
-This is not yet a public, fully automated tender SaaS. Automated nationwide tender ingestion/freshness, malware scanning and document extraction, a complete public API, AI-approved eligibility, billing, enterprise SSO, self-service data export/deletion and a contractual uptime SLA are not included. Company evidence uploads support PDF, PNG and JPEG with size/signature checks, but are not antivirus-scanned. Accept uploads only from known pilot users.
+This is not yet a public, fully automated tender SaaS. Nationwide automated tender ingestion/freshness, scheduled email deadline reminders, portal-side bid submission, malware scanning/OCR for scanned PDFs, asynchronous AI jobs, a complete public API, AI-approved eligibility, billing, enterprise SSO, self-service data export/deletion and a contractual uptime SLA are not included. Company evidence uploads support PDF, PNG and JPEG with size/signature checks, but are not antivirus-scanned. Accept uploads only from known pilot users.
