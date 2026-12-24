@@ -49,7 +49,7 @@ def test_dashboard_deadline_queue_only_shows_active_bids_from_accessible_workspa
     )
     now = timezone.now()
     own_bid = make_bid(own_workspace, member, "OWN-DUE", now + timedelta(days=3))
-    make_bid(other_workspace, other_owner, "FOREIGN-DUE", now + timedelta(days=2))
+    foreign_bid = make_bid(other_workspace, other_owner, "FOREIGN-DUE", now + timedelta(days=2))
     make_bid(own_workspace, member, "NO-BID-DUE", now + timedelta(days=1), decision=Bid.Decision.NO_BID)
     make_bid(own_workspace, member, "SUBMITTED-DUE", now + timedelta(days=1), status=Bid.Status.SUBMITTED)
 
@@ -58,7 +58,11 @@ def test_dashboard_deadline_queue_only_shows_active_bids_from_accessible_workspa
 
     assert response.status_code == 200
     assert own_bid.tender.title.encode() in response.content
-    assert b"FOREIGN-DUE" not in response.content
+    assert other_workspace.name.encode() not in response.content
+    foreign_bid_url = reverse(
+        "workspace_bid_detail", args=(other_workspace.pk, foreign_bid.pk)
+    )
+    assert foreign_bid_url.encode() not in response.content
     assert b"NO-BID-DUE" not in response.content
     assert b"SUBMITTED-DUE" not in response.content
     assert b"Upcoming bid deadlines" in response.content
