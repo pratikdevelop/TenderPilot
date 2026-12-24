@@ -21,7 +21,7 @@ Do not create a Render Postgres database for this Blueprint. The service is conf
 
 ## Required Render environment values
 
-The Blueprint prompts for these values. Use the Supabase project's **Session pooler** connection details (TLS enabled):
+The Blueprint prompts for these values. Use the Supabase project's **Session pooler** connection details (TLS enabled). It also prompts for the server-side Groq API key so the AI Tender Brief can be enabled:
 
 - `POSTGRES_DB`: usually `postgres`.
 - `POSTGRES_USER`: the Supabase pooler username, commonly `postgres.<project-ref>`.
@@ -30,13 +30,14 @@ The Blueprint prompts for these values. Use the Supabase project's **Session poo
 - `SUPABASE_URL`: the project URL, for example `https://<project-ref>.supabase.co`.
 - `SUPABASE_PUBLISHABLE_KEY`: the publishable key (or legacy anon key); never use a service-role/secret key.
 - `SUPABASE_PILOT_OWNER_EMAILS`: comma-separated verified email addresses permitted to create the initial pilot workspaces.
+- `GROQ_API_KEY`: server-side Groq API key; the Blueprint stores it as a secret and never exposes it to browser code.
 
 The Blueprint sets production mode, email verification, invitation-only provisioning, TLS for PostgreSQL, secure cookies, and HTTPS redirects. It generates a strong Django secret. `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` are wired to Render's generated service hostname and URL. If you add a custom domain later, add that hostname to `DJANGO_ALLOWED_HOSTS` and its HTTPS origin to `DJANGO_CSRF_TRUSTED_ORIGINS` in the Render Dashboard.
 
 Optional settings can be added in the Render service's Environment tab:
 
 - SMTP delivery: `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL`. Test delivery to real pilot mailboxes. Until SMTP is configured, use the application's invitation-link fallback.
-- AI assistance: set `GROQ_API_KEY` in Render's Environment tab (never Git or browser code); optionally set `GROQ_MODEL`, which defaults to `openai/gpt-oss-20b`. The AI Tender Brief reads text-based tender PDFs and only the company evidence PDFs the user selects after consent. AI requests run synchronously in the web request in this pilot; monitor request latency and upgrade to a background worker/queue before higher-volume use.
+- AI assistance: `GROQ_API_KEY` is prompted by the Blueprint and stored in Render's secret environment; `GROQ_MODEL` defaults to `openai/gpt-oss-20b`. The AI Tender Brief reads text-based tender PDFs and only the company evidence PDFs the user selects after consent. AI requests run synchronously in the web request in this pilot; monitor request latency and upgrade to a background worker/queue before higher-volume use.
 - Redis/Celery: set `REDIS_URL` to a TLS-enabled Redis URL only when the application introduces background tasks and a Render worker service.
 
 Never commit secrets or paste credentials into GitHub issues, commit messages, or logs.

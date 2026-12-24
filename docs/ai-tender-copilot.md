@@ -22,7 +22,7 @@ The stored report contains structured findings, source quotes and selected evide
 - Scanned PDFs and image OCR are not supported in this first version.
 - Each selected company PDF must be 10 MB or smaller; no more than five company PDFs can be selected.
 - AI output is advisory, not legal advice or an eligibility guarantee.
-- "Supported" means the selected verified evidence/profile appears to support the requirement. A workspace admin must still inspect original documents.
+- "Supported" means one or more selected, unexpired, workspace-admin-verified evidence PDFs appear to support the requirement. Self-reported company profile fields are context only and cannot produce a supported result. A workspace admin must still inspect original documents.
 - AI never changes TenderRequirement.human_verified, ComplianceItem.human_verified, bid decisions or submission state.
 - Source references must point to supplied text and the returned quote must be a verbatim match; unverified citations are rejected.
 - A workspace-specific report does not replace the existing human-managed compliance checklist.

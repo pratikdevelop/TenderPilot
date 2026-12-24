@@ -60,6 +60,12 @@ jobs:
             abort "Render readiness check is missing" unless service["healthCheckPath"] == "/health/ready/"
             abort "Company evidence must use the private media mount" unless service.dig("disk", "mountPath") == "/app/media"
             abort "A paid plan is required for pre-deploy migrations and persistent media" if service["plan"] == "free"
+            abort "Render disk services cannot configure a shutdown delay" if service.key?("maxShutdownDelaySeconds")
+            env_vars = service.fetch("envVars", [])
+            groq_key = env_vars.find { |item| item["key"] == "GROQ_API_KEY" }
+            abort "Render must prompt for the server-side Groq API key" unless groq_key && groq_key["sync"] == false
+            groq_model = env_vars.find { |item| item["key"] == "GROQ_MODEL" }
+            abort "Render must configure the supported default Groq model" unless groq_model && groq_model["value"] == "openai/gpt-oss-20b"
             puts "Render Blueprint structure validated"
           '
       - name: Django production checks

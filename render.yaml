@@ -12,7 +12,6 @@ services:
     dockerContext: .
     preDeployCommand: python manage.py migrate --noinput
     healthCheckPath: /health/ready/
-    maxShutdownDelaySeconds: 60
     disk:
       name: tenderpilot-private-media
       mountPath: /app/media
@@ -68,5 +67,9 @@ services:
         value: "8"
       - key: SUPABASE_DJANGO_SESSION_AGE
         value: "3300"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
       - key: LOG_LEVEL
         value: INFO
