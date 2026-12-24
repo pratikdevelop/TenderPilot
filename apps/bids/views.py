@@ -22,7 +22,8 @@ from apps.organizations.access import (
 )
 from apps.organizations.forms import CompanyDocumentUploadForm
 from apps.organizations.models import CompanyDocument, OrganizationActivity
-from apps.tenders.models import Tender
+from apps.tenders.ai import analysis_is_stale
+from apps.tenders.models import Tender, TenderWorkspaceAnalysis, WorkspaceTenderRequirement
 
 from .forms import BidUpdateForm
 from .models import Bid, BidActivity
@@ -59,14 +60,26 @@ def _user_label(user):
 
 
 def _requirement_label(item):
-    reference = item.requirement.clause_reference
+    requirement = item.requirement_details
+    reference = requirement.clause_reference
     return f"clause {reference}" if reference else "a tender requirement"
 
 
 def _ensure_compliance_items(bid, actor=None):
     created = 0
     for requirement in bid.tender.requirements.all():
-        _item, was_created = ComplianceItem.objects.get_or_create(bid=bid, requirement=requirement)
+        _item, was_created = ComplianceItem.objects.get_or_create(
+            bid=bid, requirement=requirement
+        )
+        created += int(was_created)
+    workspace_requirements = WorkspaceTenderRequirement.objects.filter(
+        analysis__organization=bid.organization,
+        analysis__tender=bid.tender,
+    ).select_related("analysis")
+    for requirement in workspace_requirements:
+        _item, was_created = ComplianceItem.objects.get_or_create(
+            bid=bid, workspace_requirement=requirement
+        )
         created += int(was_created)
     if created:
         _record_activity(
@@ -88,7 +101,12 @@ def _bid_detail_context(
     can_upload_documents = user_has_workspace_role(request.user, workspace, DOCUMENT_WRITE_ROLES)
 
     compliance_items = list(bid.compliance_items.select_related(
-        "requirement", "evidence_document", "verified_by", "assigned_to", "assigned_by"
+        "requirement",
+        "workspace_requirement__analysis",
+        "evidence_document",
+        "verified_by",
+        "assigned_to",
+        "assigned_by",
     ))
     for item in compliance_items:
         item.can_update = can_edit and (
@@ -114,6 +132,41 @@ def _bid_detail_context(
     activity_page_obj = Paginator(
         bid.activities.select_related("actor").all(), 12
     ).get_page(request.GET.get("activity_page"))
+    ai_analysis = TenderWorkspaceAnalysis.objects.filter(
+        organization=workspace, tender=bid.tender
+    ).first()
+    selected_analysis_evidence = list(
+        CompanyDocument.objects.filter(
+            organization=workspace,
+            pk__in=ai_analysis.evidence_document_ids,
+        ).select_related("verified_by")
+    ) if ai_analysis else []
+    ai_analysis_stale = bool(
+        ai_analysis and analysis_is_stale(
+            ai_analysis, bid.tender, workspace, selected_analysis_evidence
+        )
+    )
+    ai_analysis_requirements_count = (
+        len(ai_analysis.result.get("requirements", []))
+        if ai_analysis and isinstance(ai_analysis.result.get("requirements"), list)
+        else 0
+    )
+    imported_ai_requirements_count = (
+        WorkspaceTenderRequirement.objects.filter(
+            analysis=ai_analysis,
+            source_fingerprint=ai_analysis.source_fingerprint,
+        ).count()
+        if ai_analysis else 0
+    )
+    ai_requirements_to_import = max(
+        0, ai_analysis_requirements_count - imported_ai_requirements_count
+    )
+    can_import_ai_requirements = bool(
+        can_edit
+        and ai_analysis
+        and not ai_analysis_stale
+        and ai_requirements_to_import
+    )
 
     return {
         "workspace": workspace, "organization": workspace,
@@ -130,6 +183,11 @@ def _bid_detail_context(
         "company_documents": documents,
         "document_upload_form": document_upload_form or CompanyDocumentUploadForm(),
         "activity_page_obj": activity_page_obj,
+        "ai_analysis": ai_analysis,
+        "ai_analysis_stale": ai_analysis_stale,
+        "ai_analysis_requirements_count": ai_analysis_requirements_count,
+        "ai_requirements_to_import": ai_requirements_to_import,
+        "can_import_ai_requirements": can_import_ai_requirements,
     }
 
 
@@ -455,4 +513,66 @@ def start_bid(request, pk, tender_id):
         messages.success(request, "Your bid workspace is ready. Add a decision and internal reference to get started.")
     else:
         messages.info(request, "A bid workspace for this tender already exists.")
+    return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+
+
+@login_required(login_url="auth_login")
+@require_POST
+def import_ai_requirements(request, pk, bid_id):
+    """Copy current, validated AI clauses into this workspace's bid checklist."""
+    workspace = _workspace(request.user, pk)
+    bid = _bid_for_workspace(request.user, workspace, bid_id)
+    if not user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES):
+        raise PermissionDenied
+
+    analysis = get_object_or_404(
+        TenderWorkspaceAnalysis.objects.filter(
+            organization=workspace, tender=bid.tender
+        ),
+    )
+    selected_documents = list(
+        CompanyDocument.objects.filter(
+            organization=workspace,
+            pk__in=analysis.evidence_document_ids,
+        ).select_related("verified_by")
+    )
+    if analysis_is_stale(analysis, bid.tender, workspace, selected_documents):
+        messages.error(
+            request,
+            "This AI report is out of date. Refresh the tender analysis before importing its requirements.",
+        )
+        return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+
+    requirements = analysis.result.get("requirements")
+    if not isinstance(requirements, list) or not requirements:
+        messages.info(request, "The current AI report does not contain any importable requirements.")
+        return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)
+
+    with transaction.atomic():
+        for index, payload in enumerate(requirements):
+            if not isinstance(payload, dict) or not payload.get("description"):
+                continue
+            WorkspaceTenderRequirement.objects.get_or_create(
+                analysis=analysis,
+                source_fingerprint=analysis.source_fingerprint,
+                source_index=index,
+                defaults={
+                    "category": payload.get("category", "other"),
+                    "clause_reference": str(payload.get("clause_reference", ""))[:100],
+                    "description": str(payload["description"]),
+                    "mandatory": bool(payload.get("mandatory", True)),
+                    "source_document": str(payload.get("source_document", ""))[:255],
+                    "source_page": payload.get("source_page"),
+                    "source_quote": str(payload.get("source_quote", "")),
+                },
+            )
+        created = _ensure_compliance_items(bid, actor=request.user)
+
+    if created:
+        messages.success(
+            request,
+            f"Added {created} requirement(s) to this bid's compliance checklist. Review and assign them to your team.",
+        )
+    else:
+        messages.info(request, "All current AI requirements are already in this bid's checklist.")
     return redirect("workspace_bid_detail", pk=workspace.pk, bid_id=bid.pk)

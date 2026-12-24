@@ -45,16 +45,39 @@
     </section>
 
     <section class="card">
-      <div class="card-header"><div><h2>Compliance checklist</h2><p class="small-muted">Requirements linked to this bid.</p></div><span class="badge badge-neutral">{{ compliance_items|length }} tracked</span></div>
+      <div class="card-header"><div><h2>Compliance checklist</h2><p class="small-muted">Curated tender requirements and AI clauses explicitly imported into this workspace's bid.</p></div><span class="badge badge-neutral">{{ compliance_items|length }} tracked</span></div>
+      {% if ai_analysis %}
+        <div class="ai-checklist-import">
+          {% if ai_analysis_stale %}
+            <p class="notice warning">The latest AI report is out of date. <a href="{% url 'workspace_tender_detail' workspace.pk bid.tender_id %}">Refresh the tender analysis</a> before importing new requirements.</p>
+          {% elif ai_analysis_requirements_count %}
+            <div><strong>{{ ai_analysis_requirements_count }} AI-extracted requirements</strong><p class="small-muted">Generated {{ ai_analysis.generated_at|date:"M j, Y · H:i" }}. Importing copies these clauses into this workspace only; the shared tender catalogue is not changed.</p></div>
+            {% if can_import_ai_requirements %}
+              <form method="post" action="{% url 'workspace_import_ai_requirements' workspace.pk bid.pk %}">
+                {% csrf_token %}
+                <button class="button" type="submit">Add {{ ai_requirements_to_import }} AI requirements to checklist →</button>
+              </form>
+            {% else %}
+              <span class="badge badge-green">All current AI requirements imported</span>
+            {% endif %}
+          {% else %}
+            <p class="small-muted">The latest AI report did not extract requirements to import.</p>
+          {% endif %}
+        </div>
+      {% endif %}
       <div class="requirement-list">
         {% for item in compliance_items %}
           <article class="compliance-item">
             <div class="compliance-item-head">
               <div class="compliance-item-copy">
-                <small>{% if item.requirement.clause_reference %}Clause {{ item.requirement.clause_reference }} · {% endif %}{{ item.requirement.get_category_display }}{% if item.requirement.mandatory %} · Mandatory{% else %} · Optional{% endif %}</small>
-                <h3>{{ item.requirement.description }}</h3>
-                {% if item.requirement.source_page %}<p class="small-muted">Source page {{ item.requirement.source_page }}</p>{% endif %}
-                {% if item.requirement.source_quote %}<blockquote class="requirement-quote">{{ item.requirement.source_quote }}</blockquote>{% endif %}
+                <small>{% if item.workspace_requirement %}<span class="badge badge-neutral">AI extracted</span> {% endif %}{% if item.requirement_details.clause_reference %}Clause {{ item.requirement_details.clause_reference }} · {% endif %}{{ item.requirement_details.get_category_display }}{% if item.requirement_details.mandatory %} · Mandatory{% else %} · Optional{% endif %}</small>
+                <h3>{{ item.requirement_details.description }}</h3>
+                {% if item.workspace_requirement %}
+                  <p class="small-muted">AI source: {{ item.workspace_requirement.source_document }}{% if item.workspace_requirement.source_page %} · Page {{ item.workspace_requirement.source_page }}{% endif %}</p>
+                  {% if item.workspace_requirement.source_fingerprint != item.workspace_requirement.analysis.source_fingerprint %}<span class="badge badge-amber">Previous AI report version · re-check this clause</span>{% endif %}
+                {% endif %}
+                {% if item.requirement_details.source_page %}<p class="small-muted">Source page {{ item.requirement_details.source_page }}</p>{% endif %}
+                {% if item.requirement_details.source_quote %}<blockquote class="requirement-quote">{{ item.requirement_details.source_quote }}</blockquote>{% endif %}
               </div>
               <div class="compliance-state">
                 {% if item.status == "satisfied" %}<span class="badge badge-green">Satisfied</span>
@@ -126,7 +149,7 @@
             {% endif %}
           </article>
         {% empty %}
-          <div class="empty-state"><h3>No extracted requirements yet</h3><p class="small-muted">When tender clauses are extracted, they will automatically appear here as checklist items.</p></div>
+          <div class="empty-state"><h3>No checklist requirements yet</h3><p class="small-muted">Use the AI Tender Copilot from the tender page, review its source-referenced clauses, then add the requirements to this bid checklist. Curated requirements also appear here automatically.</p></div>
         {% endfor %}
       </div>
     </section>
