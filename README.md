@@ -32,14 +32,14 @@ TenderPilot uses Python 3.12 managed by uv. Your system Python is not changed.
 
 - PostgreSQL: Supabase Session pooler. Configure POSTGRES_* values in .env.
 - Authentication: Supabase Auth for registration, email confirmation, sign-in and password recovery. Django mirrors verified identities to its existing User model and keeps application ownership and permissions in Django. In production, new users are provisioned only for configured pilot-owner emails or emails with an active workspace invitation.
-- Redis/Celery: Redis Cloud via REDIS_URL.
 - AI: optional Groq integration via GROQ_API_KEY and GROQ_MODEL.
+- Background jobs: Celery is configured, but the v0.1.0 codebase currently has no registered task definitions; Redis and a worker are not required for the first pilot.
 
 See [Supabase Auth setup](docs/supabase-auth.md) for identity configuration. Groq is optional; AI features remain advisory and require a configured API key.
 
 ## Run locally
 
-Copy \`.env.example\` to \`.env\`, fill in the Supabase and Redis values, then run:
+Copy `.env.example` to `.env`, fill in the Supabase values, then run:
 
     python manage.py migrate
     python manage.py check
@@ -50,9 +50,11 @@ Open /auth/signup/ to register and /auth/login/ to sign in. Local development al
 
 ## Production
 
-Production requires Python 3.12, PostgreSQL, verified Supabase Auth configuration, HTTPS, secure cookies, a private persistent media volume and a TLS-enabled Redis connection for worker workloads. Set SUPABASE_REQUIRE_PILOT_INVITATION=true and configure SUPABASE_PILOT_OWNER_EMAILS with the initial workspace-owner addresses. New users can only be provisioned when their email is on that list or has an active workspace invitation. The application blocks startup if required production security/authentication settings are unsafe or missing. Build the image with the committed Dockerfile so WhiteNoise's compressed static manifest is generated during the image build.
+The recommended first-pilot deployment is Render using the committed `render.yaml` Blueprint and the `deployment` branch. It runs the existing Dockerfile, applies migrations in Render's pre-deploy step, and stores private company evidence on a persistent disk mounted at `/app/media`. It uses the existing Supabase PostgreSQL and Supabase Auth project; it does not provision a second database. The configured Render plan is paid because persistent disks and pre-deploy commands require a paid web service.
 
-Run \`python manage.py check --deploy\` and apply migrations as a one-shot release job before starting web/worker containers. Follow the deployment runbook and go/no-go checklist.
+Set `SUPABASE_REQUIRE_PILOT_INVITATION=true` and configure `SUPABASE_PILOT_OWNER_EMAILS` with the initial workspace-owner addresses. New users can only be provisioned when their email is on that list or has an active workspace invitation. The application blocks startup if required production security/authentication settings are unsafe or missing. Build the image with the committed Dockerfile so WhiteNoise's compressed static manifest is generated during the image build.
+
+Follow the [Render deployment runbook](docs/production-deployment.md) and [go/no-go checklist](docs/first-release-checklist.md). A successful CI run does not replace production environment setup, real-account smoke tests, or backup/restore verification.
 
 ## Boundaries of this pilot
 

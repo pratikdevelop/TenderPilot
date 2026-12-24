@@ -40,8 +40,10 @@ RUN mkdir -p /app/media \
     && chown -R tenderpilot:tenderpilot /app /opt/venv
 
 USER tenderpilot
-EXPOSE 8000
+# Render's default web-service port. Local Compose overrides PORT to 8000.
+EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live/', timeout=3)" || exit 1
+  CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '10000') + '/health/live/', timeout=3)" || exit 1
 
-CMD ["gunicorn", "config.wsgi:application", "--bind=0.0.0.0:8000", "--workers=3", "--threads=2", "--timeout=60", "--graceful-timeout=30", "--max-requests=1000", "--max-requests-jitter=100", "--access-logfile=-", "--error-logfile=-"]
+# Honor Render's assigned PORT while retaining a useful default for Docker runs.
+CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:${PORT:-10000} --workers=${WEB_CONCURRENCY:-1} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]

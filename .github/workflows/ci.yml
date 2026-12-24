@@ -47,6 +47,21 @@ jobs:
         run: |
           uv lock --check
           uv sync --locked --all-groups --extra ai
+      - name: Validate Render Blueprint
+        run: |
+          ruby -ryaml -e '
+            blueprint = YAML.load_file("render.yaml")
+            service = blueprint.fetch("services").find { |item| item["name"] == "tenderpilot-web" }
+            abort "Missing Render web service" unless service
+            abort "Render must use the Docker runtime" unless service["runtime"] == "docker"
+            abort "Render must deploy the deployment branch" unless service["branch"] == "deployment"
+            abort "Render must wait for CI checks" unless service["autoDeployTrigger"] == "checksPass"
+            abort "Render migrations must run before startup" unless service["preDeployCommand"] == "python manage.py migrate --noinput"
+            abort "Render readiness check is missing" unless service["healthCheckPath"] == "/health/ready/"
+            abort "Company evidence must use the private media mount" unless service.dig("disk", "mountPath") == "/app/media"
+            abort "A paid plan is required for pre-deploy migrations and persistent media" if service["plan"] == "free"
+            puts "Render Blueprint structure validated"
+          '
       - name: Django production checks
         env:
           DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789

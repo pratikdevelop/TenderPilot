@@ -17,19 +17,18 @@ This release is an invite-only pilot, not a public self-service SaaS launch.
 - [ ] Supabase email confirmation and pilot invitation restrictions are enabled; only the publishable/anon key is exposed to browsers.
 - [ ] Supabase callback/redirect URLs match the production domain.
 - [ ] Database backups are enabled; a restore has been tested against a separate database.
-- [ ] Company evidence is stored on private persistent storage, not a public static/media path.
+- [ ] Company evidence is stored on a private persistent disk mounted at `/app/media` (or a private object-storage backend), not a public static/media path.
 - [ ] Evidence download requires an authenticated workspace member and returns attachment/no-store headers.
-- [ ] SMTP invitation delivery is tested using real pilot mailboxes.
-- [ ] Redis uses TLS and credentials are not committed.
+- [ ] SMTP invitation delivery is tested using real pilot mailboxes, or the invitation-link fallback is tested and the operating process is documented.
+- [ ] Redis credentials are not committed; a Redis/Celery worker is deployed only if background tasks are introduced.
 - [ ] Logs and activity metadata do not expose passwords, access tokens, private notes or document contents.
 
 ## Operations
-- [ ] CI passes on the exact release commit: tests, lint, migration drift, PostgreSQL migrations, Python compatibility and Docker build.
+- [ ] CI passes on the exact release commit: tests, lint, migration drift, PostgreSQL migrations, Python compatibility, Docker build, Compose config and Render Blueprint validation.
 - [ ] Production image contains the collected static manifest; login, CSS and JavaScript assets load on the deployed domain.
-- [ ] Django production deployment checks pass with real environment variables.
-- [ ] Migrations run once as a release job before web and worker services start.
-- [ ] Liveness and database readiness endpoints are monitored.
-- [ ] Error monitoring, uptime alerting, backup alerts and an incident contact are configured.
+- [ ] Render's pre-deploy migration command succeeds with the production Supabase connection.
+- [ ] Render liveness and database readiness endpoints return success.
+- [ ] Persistent-disk backups, database backups, error monitoring, uptime alerting and an incident contact are configured.
 - [ ] An owner and an invited member complete the production smoke test.
 - [ ] Support contact, pilot limitations and data handling expectations are shared with pilot organizations.
 

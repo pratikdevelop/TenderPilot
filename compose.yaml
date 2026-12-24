@@ -1,6 +1,7 @@
 name: tenderpilot
 
 # Supabase PostgreSQL and Redis Cloud are external managed services.
+# This file is the single-host Docker Compose option; Render uses render.yaml.
 services:
   migrate:
     image: tenderpilot:pilot
@@ -15,6 +16,8 @@ services:
     volumes:
       - media_data:/app/media
     networks: [backend]
+    healthcheck:
+      disable: true
 
   web:
     image: tenderpilot:pilot
@@ -24,6 +27,7 @@ services:
     env_file: .env
     environment:
       DB_ENGINE: postgresql
+      PORT: "8000"
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
     command: ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=$${WEB_CONCURRENCY:-2} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
     ports:
@@ -55,6 +59,8 @@ services:
     networks: [backend]
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      disable: true
 
 volumes:
   media_data:
