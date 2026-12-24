@@ -10,7 +10,9 @@ This release is an invite-only pilot, not a public self-service SaaS launch.
 - [ ] A user from one workspace cannot view, modify or download another workspace's bids, compliance items or company evidence.
 - [ ] Tender records are curated and checked by an operator; source URL, reference, deadline, status and last-checked time are accurate.
 - [ ] Bid creation, decisions, stages, checklist, reviewer assignment, evidence upload/download, human verification and activity history work end-to-end.
-- [ ] AI output is advisory and never marks a requirement verified or approves a bid automatically.
+- [ ] AI Tender Brief and Eligibility Match is tested on a representative tender PDF with page references and verbatim source quotes.
+- [ ] AI data-sharing consent is required; selected evidence is workspace-scoped and identifier redaction is checked.
+- [ ] AI does not mark a requirement verified or approve a bid automatically; an admin reviews all findings.
 
 ## Security and data
 - [ ] Production uses HTTPS, secure cookies, a strong unique Django secret, explicit allowed hosts and HTTPS CSRF origins.
@@ -20,6 +22,7 @@ This release is an invite-only pilot, not a public self-service SaaS launch.
 - [ ] Company evidence is stored on a private persistent disk mounted at `/app/media` (or a private object-storage backend), not a public static/media path.
 - [ ] Evidence download requires an authenticated workspace member and returns attachment/no-store headers.
 - [ ] SMTP invitation delivery is tested using real pilot mailboxes, or the invitation-link fallback is tested and the operating process is documented.
+- [ ] GROQ_API_KEY is stored only in Render's environment when AI is enabled; never in Git or browser code.
 - [ ] Redis credentials are not committed; a Redis/Celery worker is deployed only if background tasks are introduced.
 - [ ] Logs and activity metadata do not expose passwords, access tokens, private notes or document contents.
 

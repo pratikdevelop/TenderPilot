@@ -36,7 +36,7 @@ The Blueprint sets production mode, email verification, invitation-only provisio
 Optional settings can be added in the Render service's Environment tab:
 
 - SMTP delivery: `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL`. Test delivery to real pilot mailboxes. Until SMTP is configured, use the application's invitation-link fallback.
-- AI assistance: `GROQ_API_KEY` and, if needed, `GROQ_MODEL`. AI output remains advisory.
+- AI assistance: set `GROQ_API_KEY` in Render's Environment tab (never Git or browser code); optionally set `GROQ_MODEL`, which defaults to `openai/gpt-oss-20b`. The AI Tender Brief reads text-based tender PDFs and only the company evidence PDFs the user selects after consent. AI requests run synchronously in the web request in this pilot; monitor request latency and upgrade to a background worker/queue before higher-volume use.
 - Redis/Celery: set `REDIS_URL` to a TLS-enabled Redis URL only when the application introduces background tasks and a Render worker service.
 
 Never commit secrets or paste credentials into GitHub issues, commit messages, or logs.
@@ -55,7 +55,8 @@ Never commit secrets or paste credentials into GitHub issues, commit messages, o
 2. Render runs `python manage.py migrate --noinput` in the web service's pre-deploy step. Do not also run migrations from the Gunicorn start command or concurrently from another service.
 3. Render starts Gunicorn on the assigned `PORT` and checks `/health/ready/` before routing traffic.
 4. Confirm `/health/live/` and `/health/ready/` return success, then confirm login, CSS, JavaScript, and the Django admin load without missing static assets.
-5. Complete the smoke test below before inviting the pilot cohort.
+5. When AI is enabled, run one report using a representative tender PDF and selected test company evidence; verify page quotes, redaction, consent, report isolation and no automatic verification.
+6. Complete the smoke test below before inviting the pilot cohort.
 
 For a self-hosted single-machine deployment, `compose.yaml` remains available. Run the release-profile migration service once before starting the web service; its media volume is private and persistent.
 

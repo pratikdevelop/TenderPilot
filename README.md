@@ -14,6 +14,7 @@ TenderPilot's first release is an **invite-only pilot (v0.1.0)** for a small gro
 - Requirement checklists, reviewer assignment and owner/admin human verification.
 - Private company evidence upload/download with workspace authorization.
 - A paginated bid activity timeline recording key workflow events.
+- AI Tender Brief and preliminary eligibility matching with source-page quotes when Groq is configured.
 
 The tender catalogue must be populated and maintained through trusted operational processes. It is not yet an automated, comprehensive or real-time feed of all procurement sources. AI output is advisory only.
 
@@ -35,7 +36,7 @@ TenderPilot uses Python 3.12 managed by uv. Your system Python is not changed.
 - AI: optional Groq integration via GROQ_API_KEY and GROQ_MODEL.
 - Background jobs: Celery is configured, but the v0.1.0 codebase currently has no registered task definitions; Redis and a worker are not required for the first pilot.
 
-See [Supabase Auth setup](docs/supabase-auth.md) for identity configuration. Groq is optional; AI features remain advisory and require a configured API key.
+See [Supabase Auth setup](docs/supabase-auth.md) for identity configuration and [AI Tender Copilot](docs/ai-tender-copilot.md) for AI data-sharing safeguards. Groq is optional; AI features remain advisory and require a configured API key.
 
 ## Run locally
 
