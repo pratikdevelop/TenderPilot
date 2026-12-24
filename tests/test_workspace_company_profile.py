@@ -43,7 +43,7 @@ def test_owner_can_edit_company_profile_and_change_is_audited(client):
     assert workspace.name == "Example Infrastructure"
     event = OrganizationActivity.objects.get(organization=workspace, event_type=OrganizationActivity.EventType.PROFILE_UPDATED)
     assert event.actor_id == owner.pk
-    assert event.details["changed_fields"] == ["name"]
+    assert event.details["changed_fields"] == ["name", "gstin", "pan", "registered_state", "registered_city", "website"]
 
 
 @pytest.mark.django_db
