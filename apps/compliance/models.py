@@ -58,7 +58,7 @@ class ComplianceItem(models.Model):
                 name="uniq_bid_workspace_requirement_compliance",
             ),
             models.CheckConstraint(
-                condition=(
+                check=(
                     models.Q(requirement__isnull=False, workspace_requirement__isnull=True)
                     | models.Q(requirement__isnull=True, workspace_requirement__isnull=False)
                 ),

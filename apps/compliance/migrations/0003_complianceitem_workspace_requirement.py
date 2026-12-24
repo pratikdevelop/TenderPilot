@@ -55,7 +55,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="complianceitem",
             constraint=models.CheckConstraint(
-                condition=(
+                check=(
                     models.Q(requirement__isnull=False, workspace_requirement__isnull=True)
                     | models.Q(requirement__isnull=True, workspace_requirement__isnull=False)
                 ),
