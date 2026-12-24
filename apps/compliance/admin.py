@@ -10,6 +10,7 @@ from apps.organizations.access import (
 )
 from apps.organizations.admin_mixins import WorkspaceScopedAdminMixin
 from apps.organizations.models import CompanyDocument
+from apps.tenders.models import WorkspaceTenderRequirement
 
 from .models import ComplianceItem
 
@@ -22,7 +23,12 @@ class ComplianceItemAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
     change_roles = BID_WRITE_ROLES
     delete_roles = WORKSPACE_ADMIN_ROLES
 
-    list_display = ("bid", "requirement", "status", "human_verified", "updated_at")
+    list_display = ("bid", "requirement_label", "status", "human_verified", "updated_at")
+
+    @admin.display(description="Requirement")
+    def requirement_label(self, obj):
+        requirement = obj.requirement_details
+        return requirement.description[:100] if requirement else "Requirement unavailable"
     list_filter = ("status", "human_verified")
     readonly_fields = ("verified_by", "verified_at", "assigned_to", "assigned_by", "assigned_at")
 
@@ -38,6 +44,24 @@ class ComplianceItemAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
             kwargs["queryset"] = CompanyDocument.objects.filter(
                 organization__in=editable_organizations
             )
+        elif db_field.name == "workspace_requirement":
+            queryset = WorkspaceTenderRequirement.objects.filter(
+                analysis__organization__in=editable_organizations
+            ).select_related("analysis", "analysis__organization", "analysis__tender")
+            selected_bid_id = request.POST.get("bid") or request.GET.get("bid")
+            if selected_bid_id:
+                selected_bid = Bid.objects.filter(
+                    pk=selected_bid_id,
+                    organization__in=editable_organizations,
+                ).select_related("organization", "tender").first()
+                if selected_bid:
+                    queryset = queryset.filter(
+                        analysis__organization=selected_bid.organization,
+                        analysis__tender=selected_bid.tender,
+                    )
+                else:
+                    queryset = queryset.none()
+            kwargs["queryset"] = queryset
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def get_readonly_fields(self, request, obj=None):
@@ -88,5 +112,9 @@ class ComplianceItemAdmin(WorkspaceScopedAdminMixin, admin.ModelAdmin):
                 actor=request.user,
                 event_type=event_type,
                 summary=summary,
-                details={"compliance_item_id": obj.pk, "requirement_id": obj.requirement_id},
+                details={
+                    "compliance_item_id": obj.pk,
+                    "requirement_id": obj.requirement_id,
+                    "workspace_requirement_id": obj.workspace_requirement_id,
+                },
             )

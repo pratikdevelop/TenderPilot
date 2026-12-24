@@ -68,6 +68,32 @@
   {% endif %}
 </section>
 
+<section class="card section-stack" id="deadline-watch">
+  <div class="card-header">
+    <div><p class="eyebrow">Action queue</p><h2>Upcoming bid deadlines</h2><p class="small-muted">Active bids in workspaces you can access, ordered by submission deadline.</p></div>
+    <span class="badge badge-neutral">{{ upcoming_deadline_bids|length }} upcoming</span>
+  </div>
+  <div class="member-list">
+    {% for bid in upcoming_deadline_bids %}
+      <div class="member-row">
+        <div class="member-ident">
+          <strong><a href="{% url 'workspace_bid_detail' bid.organization_id bid.pk %}">{{ bid.tender.title|truncatechars:64 }}</a></strong>
+          <span>{{ bid.organization.name }} · {{ bid.tender.authority|default:bid.tender.get_source_display }}</span>
+        </div>
+        <div class="member-ident" style="text-align:right">
+          <strong>{{ bid.tender.submission_deadline|date:"M j, Y" }}</strong>
+          <span>{{ bid.tender.submission_deadline|date:"H:i" }} · {{ bid.get_status_display }}</span>
+        </div>
+      </div>
+    {% empty %}
+      <div class="empty-state" style="padding:1.1rem .8rem">
+        <h3>No active bid deadlines coming up</h3>
+        <p>When your team starts working on an open tender, its deadline will appear here.</p>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
 <div class="card-grid section-stack" id="recent-work">
   <section class="card">
     <div class="card-header"><div><h2>Recently updated bids</h2><p class="small-muted">The latest activity across your workspaces.</p></div></div>

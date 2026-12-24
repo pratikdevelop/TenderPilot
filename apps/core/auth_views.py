@@ -50,6 +50,21 @@ def dashboard(request):
         .select_related("organization", "tender")
         .order_by("-updated_at")[:6]
     )
+    upcoming_deadline_bids = list(
+        Bid.objects.filter(
+            organization_id__in=workspace_ids,
+            tender__submission_deadline__gt=now,
+            status__in=(
+                Bid.Status.DRAFT,
+                Bid.Status.IN_PROGRESS,
+                Bid.Status.INTERNAL_REVIEW,
+                Bid.Status.APPROVED,
+            ),
+        )
+        .exclude(decision=Bid.Decision.NO_BID)
+        .select_related("organization", "tender")
+        .order_by("tender__submission_deadline", "id")[:8]
+    )
     open_tenders = Tender.objects.filter(
         status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
     ).filter(
@@ -67,6 +82,7 @@ def dashboard(request):
                 organization_id__in=workspace_ids
             ).count(),
             "recent_bids": recent_bids,
+            "upcoming_deadline_bids": upcoming_deadline_bids,
             "open_tenders": open_tenders,
             "open_tender_count": Tender.objects.filter(
                 status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
