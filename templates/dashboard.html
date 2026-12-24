@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Overview · TenderPilot{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-content">
+    <p class="eyebrow">Your procurement command centre</p>
+    <h1>Good to have you here{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}.</h1>
+    <p>Find the opportunities worth pursuing, bring your team into the process and keep every bid moving with confidence.</p>
+    <div class="button-row">
+      <a class="button" href="{% url 'workspace_list' %}">Open workspaces <span aria-hidden="true">→</span></a>
+      <a class="button-quiet" style="color:#e7f2ee" href="#recent-work">View recent work</a>
+    </div>
+  </div>
+  <div class="hero-note">
+    <strong>{{ open_tender_count }}</strong>
+    <span>opportunities currently listed in your shared tender library</span>
+  </div>
+</section>
+
+<section class="metric-grid" aria-label="Workspace summary">
+  <article class="metric-card">
+    <div class="metric-label">Workspaces <span class="metric-icon">▣</span></div>
+    <strong class="metric-value">{{ workspace_count }}</strong>
+    <span class="metric-foot">Businesses you can access</span>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">Bid workspaces <span class="metric-icon">▤</span></div>
+    <strong class="metric-value">{{ bid_count }}</strong>
+    <span class="metric-foot">Tracked across your teams</span>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">Team seats <span class="metric-icon">♧</span></div>
+    <strong class="metric-value">{{ team_member_count }}</strong>
+    <span class="metric-foot">Memberships across workspaces</span>
+  </article>
+  <article class="metric-card">
+    <div class="metric-label">Open tenders <span class="metric-icon">◫</span></div>
+    <strong class="metric-value">{{ open_tender_count }}</strong>
+    <span class="metric-foot">Available in the shared library</span>
+  </article>
+</section>
+
+<section class="section-stack">
+  <div class="section-intro">
+    <div><h2>Your workspaces</h2><p class="small-muted">Choose a business to see its tenders, bids and team.</p></div>
+    <a class="button-secondary" href="{% url 'workspace_list' %}">Manage workspaces ↗</a>
+  </div>
+  {% if workspaces %}
+    <div class="workspace-grid">
+      {% for workspace in workspaces %}
+        <a class="workspace-card" href="{% url 'workspace_detail' workspace.pk %}">
+          <div class="workspace-card-head">
+            <span class="workspace-avatar">{{ workspace.name|slice:":1"|upper }}</span>
+            <div><h2>{{ workspace.name }}</h2><span class="small-muted">{% if workspace.owner_id == request.user.id %}Owner{% else %}Workspace member{% endif %}</span></div>
+          </div>
+          {% if workspace.legal_name %}<p class="small-muted">{{ workspace.legal_name }}</p>{% else %}<p class="small-muted">Your business workspace</p>{% endif %}
+          <div class="workspace-card-stats"><span><strong>{{ workspace.bid_count }}</strong> bids</span><span><strong>{{ workspace.member_count }}</strong> team seats</span><span style="margin-left:auto;color:var(--brand);font-weight:800">Open →</span></div>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <span class="empty-icon">▣</span>
+      <h2>Start with your first workspace</h2>
+      <p>Create a workspace for your business. You can then browse tenders, start bid workspaces and invite your colleagues.</p>
+      <a class="button" href="{% url 'workspace_list' %}">Create a workspace</a>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card section-stack" id="deadline-watch">
+  <div class="card-header">
+    <div><p class="eyebrow">Action queue</p><h2>Upcoming bid deadlines</h2><p class="small-muted">Active bids in workspaces you can access, ordered by submission deadline.</p></div>
+    <span class="badge badge-neutral">{{ upcoming_deadline_bids|length }} upcoming</span>
+  </div>
+  <div class="member-list">
+    {% for bid in upcoming_deadline_bids %}
+      <div class="member-row">
+        <div class="member-ident">
+          <strong><a href="{% url 'workspace_bid_detail' bid.organization_id bid.pk %}">{{ bid.tender.title|truncatechars:64 }}</a></strong>
+          <span>{{ bid.organization.name }} · {{ bid.tender.authority|default:bid.tender.get_source_display }}</span>
+        </div>
+        <div class="member-ident" style="text-align:right">
+          <strong>{{ bid.tender.submission_deadline|date:"M j, Y" }}</strong>
+          <span>{{ bid.tender.submission_deadline|date:"H:i" }} · {{ bid.get_status_display }}</span>
+        </div>
+      </div>
+    {% empty %}
+      <div class="empty-state" style="padding:1.1rem .8rem">
+        <h3>No active bid deadlines coming up</h3>
+        <p>When your team starts working on an open tender, its deadline will appear here.</p>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="card-grid section-stack" id="recent-work">
+  <section class="card">
+    <div class="card-header"><div><h2>Recently updated bids</h2><p class="small-muted">The latest activity across your workspaces.</p></div></div>
+    {% for bid in recent_bids %}
+      <div class="member-row">
+        <div class="member-ident">
+          <strong><a href="{% url 'workspace_bid_detail' bid.organization_id bid.pk %}">{{ bid.tender.title|truncatechars:58 }}</a></strong>
+          <span>{{ bid.organization.name }} · {{ bid.updated_at|date:"M j, Y" }}</span>
+        </div>
+        {% if bid.status == "submitted" or bid.status == "awarded" %}<span class="badge badge-green">{{ bid.get_status_display }}</span>
+        {% elif bid.status == "lost" or bid.status == "withdrawn" %}<span class="badge badge-red">{{ bid.get_status_display }}</span>
+        {% else %}<span class="badge badge-blue">{{ bid.get_status_display }}</span>{% endif %}
+      </div>
+    {% empty %}
+      <div class="empty-state" style="padding:1.35rem .8rem">
+        <span class="empty-icon">▤</span><h3>No bids in progress</h3>
+        <p>Open a workspace and start a bid from a tender that fits your business.</p>
+        <a class="button-secondary" href="{% url 'workspace_list' %}">Choose a workspace</a>
+      </div>
+    {% endfor %}
+  </section>
+  <section class="card">
+    <div class="card-header"><div><h2>Opportunities to explore</h2><p class="small-muted">Upcoming deadlines from the shared catalogue.</p></div></div>
+    {% for tender in open_tenders %}
+      <div class="member-row">
+        <div class="member-ident">
+          <strong>{{ tender.title|truncatechars:54 }}</strong>
+          <span>{{ tender.authority|default:tender.get_source_display }} · {% if tender.submission_deadline %}Due {{ tender.submission_deadline|date:"M j" }}{% else %}Deadline not listed{% endif %}</span>
+        </div>
+        <span class="badge badge-neutral">{{ tender.get_source_display|truncatechars:14 }}</span>
+      </div>
+    {% empty %}
+      <p class="small-muted">No open opportunities are listed yet.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

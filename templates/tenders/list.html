@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Tender library · {{ workspace.name }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><span class="current">Tender library</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Shared procurement opportunities</p><h1>Tender library</h1><p class="subtitle">Discover tenders from across your sources, review the details and start a private bid workspace when you find the right fit.</p></div>
+  <a class="button-secondary" href="{% url 'workspace_bid_list' workspace.pk %}">View bid pipeline ↗</a>
+</div>
+<section class="metric-grid" style="grid-template-columns:repeat(2,minmax(0,180px));margin-top:0">
+  <article class="metric-card"><div class="metric-label">Results</div><strong class="metric-value">{{ total_tenders }}</strong><span class="metric-foot">Matching your filters</span></article>
+  <article class="metric-card"><div class="metric-label">Open catalogue</div><strong class="metric-value">{{ open_count }}</strong><span class="metric-foot">Open or upcoming tenders</span></article>
+</section>
+<form class="toolbar" method="get">
+  <div class="search-form">
+    <div class="search-wrap"><span aria-hidden="true">⌕</span><input type="search" name="q" placeholder="Search title, authority or tender reference" value="{{ query }}" aria-label="Search tenders"></div>
+    <button type="submit" class="button">Search</button>
+  </div>
+  <select class="filter-select" name="source" aria-label="Filter by source">
+    <option value="">All sources</option>
+    {% for value,label in source_choices %}<option value="{{ value }}" {% if source_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select class="filter-select" name="status" aria-label="Filter by status">
+    <option value="">All statuses</option>
+    {% for value,label in status_choices %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select class="filter-select" name="deadline" aria-label="Filter by deadline">
+    <option value="">Any deadline</option><option value="open" {% if deadline_filter == "open" %}selected{% endif %}>Open / upcoming</option><option value="closing_soon" {% if deadline_filter == "closing_soon" %}selected{% endif %}>Closing in 14 days</option>
+  </select>
+</form>
+
+<div class="section-intro"><div><h2>Matching opportunities</h2><p class="small-muted">Sorted by earliest submission deadline.</p></div><span class="badge badge-neutral">Shared with all workspaces</span></div>
+{% if page_obj.object_list %}
+  <div class="tender-grid">
+    {% for tender in page_obj %}
+      <article class="tender-card">
+        <div class="tender-card-top">
+          <span class="badge badge-blue">{{ tender.get_source_display }}</span>
+          {% if tender.status == "active" or tender.status == "discovered" %}<span class="badge badge-green">{{ tender.get_status_display }}</span>
+          {% elif tender.status == "closed" or tender.status == "cancelled" %}<span class="badge badge-red">{{ tender.get_status_display }}</span>
+          {% else %}<span class="badge badge-amber">{{ tender.get_status_display }}</span>{% endif %}
+        </div>
+        <div>
+          <a class="tender-title" href="{% url 'workspace_tender_detail' workspace.pk tender.pk %}">{{ tender.title }}</a>
+          <p class="small-muted">{{ tender.authority|default:tender.department|default:"Issuing authority not listed" }}</p>
+        </div>
+        <div class="tender-meta">
+          <span>⌁ {{ tender.source_reference }}</span>
+          {% if tender.location %}<span>⌖ {{ tender.location }}</span>{% endif %}
+        </div>
+        <div class="tender-card-bottom">
+          <span class="small-muted">{% if tender.submission_deadline %}Due {{ tender.submission_deadline|date:"M j, Y · H:i" }}{% else %}Deadline not listed{% endif %}</span>
+          <a class="button-quiet" href="{% url 'workspace_tender_detail' workspace.pk tender.pk %}">Review tender →</a>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+  <div class="pagination">
+    <span>Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ total_tenders }}</span>
+    <div class="pagination-links">
+      {% if page_obj.has_previous %}<a href="?q={{ query|urlencode }}&source={{ source_filter }}&status={{ status_filter }}&deadline={{ deadline_filter }}&page={{ page_obj.previous_page_number }}">← Previous</a>{% else %}<span class="disabled">← Previous</span>{% endif %}
+      {% if page_obj.has_next %}<a href="?q={{ query|urlencode }}&source={{ source_filter }}&status={{ status_filter }}&deadline={{ deadline_filter }}&page={{ page_obj.next_page_number }}">Next →</a>{% else %}<span class="disabled">Next →</span>{% endif %}
+    </div>
+  </div>
+{% else %}
+  <div class="empty-state"><span class="empty-icon">◫</span><h2>No tenders match those filters</h2><p>Try a different keyword or clear one of the filters. The catalogue is shared across all your workspaces.</p><a class="button-secondary" href="{% url 'workspace_tender_list' workspace.pk %}">Clear filters</a></div>
+{% endif %}
+{% endblock %}

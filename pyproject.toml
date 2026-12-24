@@ -6,8 +6,8 @@ readme = "README.md"
 requires-python = ">=3.8"
 authors = [{ name = "TenderPilot contributors" }]
 
-# Conditional pins keep the project resolvable on Python 3.8 while using
-# maintained/current package lines on modern Python. See compat/README.md.
+# Conditional pins keep Python 3.8 usable for legacy compatibility checks.
+# The Groq SDK is available on the supported Python 3.10+ runtime only.
 dependencies = [
   "Django==5.2.20; python_version >= '3.10'",
   "Django==4.2.30; python_version < '3.10'",
@@ -37,8 +37,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ai = [
-  "openai>=2,<3; python_version >= '3.9'",
-  "openai>=1.55,<2; python_version < '3.9'",
+  "groq==1.7.0; python_version >= '3.10'",
 ]
 
 [dependency-groups]
@@ -54,7 +53,6 @@ package = false
 # Do not select the laptop's system Python. uv will download the exact
 # project interpreter (.python-version) into its own managed Python directory.
 python-preference = "only-managed"
-required-version = ">=0.10.0,<0.11.0"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"

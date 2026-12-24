@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}{{ organization.name }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_list' %}">Workspaces</a><span>/</span><span class="current">{{ organization.name }}</span></p>
+{% if joined_success %}<div class="notice success" role="status"><strong>Workspace joined.</strong> You now have {{ role|title }} access to {{ organization.name }}.</div>{% endif %}
+
+<section class="hero">
+  <div class="hero-content">
+    <p class="eyebrow">Workspace overview · {{ role|title }}</p>
+    <h1>{{ organization.name }}</h1>
+    <p>{% if organization.legal_name %}{{ organization.legal_name }} · {% endif %}Your team's hub for tender discovery, bid decisions and collaboration.</p>
+    <div class="button-row">
+      <a class="button" href="{% url 'workspace_tender_list' organization.pk %}">Explore tenders <span>→</span></a>
+      <a class="button-quiet" style="color:#e7f2ee" href="{% url 'workspace_bid_list' organization.pk %}">View bid pipeline</a>
+    </div>
+  </div>
+  <div class="hero-note"><strong>{{ bid_count }}</strong><span>bid workspace{{ bid_count|pluralize }} tracked for this business</span></div>
+</section>
+
+<section class="metric-grid" aria-label="Workspace metrics">
+  <article class="metric-card"><div class="metric-label">Bid workspaces <span class="metric-icon">▤</span></div><strong class="metric-value">{{ bid_count }}</strong><span class="metric-foot">All tender decisions</span></article>
+  <article class="metric-card"><div class="metric-label">In progress <span class="metric-icon">◷</span></div><strong class="metric-value">{{ active_bid_count }}</strong><span class="metric-foot">Draft through approval</span></article>
+  <article class="metric-card"><div class="metric-label">Team members <span class="metric-icon">♧</span></div><strong class="metric-value">{{ member_count }}</strong><span class="metric-foot">People with workspace access</span></article>
+  <article class="metric-card"><div class="metric-label">Pending invites <span class="metric-icon">✉</span></div><strong class="metric-value">{{ pending_invitation_count }}</strong><span class="metric-foot">Awaiting acceptance</span></article>
+</section>
+
+<section class="card-grid">
+  <a class="card" href="{% url 'workspace_tender_list' organization.pk %}">
+    <div class="card-header"><span class="metric-icon">◫</span><span class="badge badge-green">Shared catalogue</span></div>
+    <h2>Tender library</h2><p class="small-muted">Search public procurement opportunities, review requirements and bring a suitable tender into your bid pipeline.</p>
+    <span class="small-muted" style="color:var(--brand);font-weight:800">Browse opportunities →</span>
+  </a>
+  <a class="card" href="{% url 'workspace_bid_list' organization.pk %}">
+    <div class="card-header"><span class="metric-icon">▤</span><span class="badge badge-blue">Private to workspace</span></div>
+    <h2>Bid workspace</h2><p class="small-muted">Track go/no-go decisions, internal references, proposed amounts and the current stage for each bid.</p>
+    <span class="small-muted" style="color:var(--brand);font-weight:800">Open bid pipeline →</span>
+  </a>
+</section>
+
+<div class="section-stack">
+  <section class="card">
+    <div class="section-intro"><div><h2>Organization profile</h2><p class="small-muted">Business details used to keep your workspace organised.</p></div><div class="button-row"><span class="role-pill">{{ role|title }}</span><a class="button-secondary" href="{% url 'workspace_settings' organization.pk %}">Edit profile & evidence →</a></div></div>
+    <dl class="details">
+      <dt>Legal name</dt><dd>{{ organization.legal_name|default:"Not provided" }}</dd>
+      <dt>GSTIN</dt><dd>{{ organization.gstin|default:"Not provided" }}</dd>
+      <dt>PAN</dt><dd>{{ organization.pan|default:"Not provided" }}</dd>
+      <dt>Registered location</dt><dd>{% if organization.registered_city %}{{ organization.registered_city }}{% endif %}{% if organization.registered_city and organization.registered_state %}, {% endif %}{{ organization.registered_state|default:"Not provided" }}</dd>
+      <dt>Website</dt><dd>{% if organization.website %}<a href="{{ organization.website }}" target="_blank" rel="noopener noreferrer">{{ organization.website }}</a>{% else %}Not provided{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="card" id="team">
+    <div class="section-intro"><div><h2>Team & access</h2><p class="small-muted">Manage who can see and work on this business's bids.</p></div><span class="badge badge-neutral">{{ member_count }} seats</span></div>
+    <div class="member-list">
+      {% for member in memberships %}
+        <div class="member-row">
+          <div class="member-ident">
+            <strong>{{ member.user.get_full_name|default:member.user.email|default:member.user.username }}</strong>
+            <span>{{ member.user.email|default:member.user.username }}</span>
+          </div>
+          <span class="role-pill">{{ member.get_role_display }}</span>
+          {% if can_manage and member.role != "owner" and member.user_id != request.user.id %}
+            {% if role == "owner" or member.role != "admin" %}
+              <form method="post" action="{% url 'workspace_change_member_role' organization.pk member.pk %}" class="member-actions">
+                {% csrf_token %}
+                <select name="role" aria-label="Role for {{ member.user.email }}">
+                  {% if role == "owner" %}<option value="admin" {% if member.role == "admin" %}selected{% endif %}>Admin</option>{% endif %}
+                  <option value="member" {% if member.role == "member" %}selected{% endif %}>Member</option>
+                  <option value="viewer" {% if member.role == "viewer" %}selected{% endif %}>Viewer</option>
+                </select>
+                <button type="submit" class="button-secondary">Update</button>
+              </form>
+              <form method="post" action="{% url 'workspace_remove_member' organization.pk member.pk %}" class="inline" onsubmit="return confirm('Remove this person from the workspace?');">
+                {% csrf_token %}<button type="submit" class="button-danger">Remove</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+      {% empty %}<p class="small-muted">No team members yet.</p>{% endfor %}
+    </div>
+  </section>
+
+  {% if can_manage %}
+    <div class="card-grid">
+      <section class="card">
+        <p class="eyebrow">Grow your team</p><h2>Invite a teammate</h2>
+        <p class="small-muted">Invitations expire after seven days and can only be accepted by an account using the invited email address.</p>
+        <form method="post" action="{% url 'workspace_invite' organization.pk %}" novalidate>
+          {% csrf_token %}
+          {% for field in invitation_form %}
+            <div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+          {% endfor %}
+          <button type="submit" class="button">Send invitation →</button>
+        </form>
+        {% if invitation_url %}
+          <div class="invite-link-box">
+            <label for="workspace-invitation-link">Manual invitation link</label>
+            <input id="workspace-invitation-link" type="text" value="{{ invitation_url }}" readonly>
+            <button type="button" class="button-secondary" data-copy-invitation>Copy link</button>
+          </div>
+        {% endif %}
+      </section>
+      <section class="card">
+        <h2>Pending invitations</h2><p class="small-muted">Invitations awaiting acceptance.</p>
+        <div class="invitation-list">
+          {% for invitation in invitations %}
+            <div class="invitation-row">
+              <div class="member-ident"><strong>{{ invitation.email }}</strong><span>{{ invitation.get_role_display }} · Expires {{ invitation.expires_at|date:"M j, Y" }}</span></div>
+              {% if role == "owner" or invitation.role != "admin" %}
+                <form method="post" action="{% url 'workspace_cancel_invitation' organization.pk invitation.pk %}" class="inline">
+                  {% csrf_token %}<button type="submit" class="button-danger">Cancel</button>
+                </form>
+              {% endif %}
+            </div>
+          {% empty %}<p class="small-muted">No pending invitations.</p>{% endfor %}
+        </div>
+      </section>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block extra_scripts %}
+{% if invitation_url %}
+<script>
+  document.querySelector("[data-copy-invitation]")?.addEventListener("click", async () => {
+    const field = document.getElementById("workspace-invitation-link");
+    try {
+      await navigator.clipboard.writeText(field.value);
+      document.querySelector("[data-copy-invitation]").textContent = "Copied";
+    } catch (error) {
+      field.focus();
+      field.select();
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Workspaces · TenderPilot{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">Your businesses, in one place</p><h1>Workspaces</h1><p class="subtitle">Keep company documents, tender decisions, bid activity and team access organised by business.</p></div>
+</div>
+
+<div class="detail-layout">
+  <section class="detail-main">
+    <div class="section-intro"><div><h2>Your workspaces</h2><p class="small-muted">{{ organizations|length }} workspace{{ organizations|length|pluralize }} available to your account.</p></div></div>
+    {% if organizations %}
+      <div class="workspace-grid">
+        {% for organization in organizations %}
+          <a class="workspace-card" href="{% url 'workspace_detail' organization.pk %}">
+            <div class="workspace-card-head">
+              <span class="workspace-avatar">{{ organization.name|slice:":1"|upper }}</span>
+              <div><h2>{{ organization.name }}</h2><span class="small-muted">{{ organization.current_role|title }}</span></div>
+            </div>
+            {% if organization.legal_name %}<p class="small-muted">{{ organization.legal_name }}</p>{% else %}<p class="small-muted">Business workspace</p>{% endif %}
+            <p class="small-muted">{% if organization.registered_city %}{{ organization.registered_city }}{% endif %}{% if organization.registered_city and organization.registered_state %}, {% endif %}{% if organization.registered_state %}{{ organization.registered_state }}{% endif %}</p>
+            <div class="workspace-card-stats"><span>Open workspace</span><span style="margin-left:auto;color:var(--brand);font-weight:800">→</span></div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-icon">▣</span><h2>No workspace yet</h2>
+        {% if can_create_workspace %}
+          <p>Create a workspace for your company to start managing tender opportunities and bids with your team.</p>
+        {% else %}
+          <p>Your account is ready. Open the secure workspace invitation sent to your verified work email to join your team.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  <aside class="detail-side">
+    {% if can_create_workspace %}
+      <div class="card">
+        <p class="eyebrow">Get started</p><h2>Create a workspace</h2>
+        <p class="small-muted" style="margin:.45rem 0 1rem">Set up your business profile once. Your existing TenderPilot account will own this workspace.</p>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% for field in form %}
+            <div class="form-field">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+              {{ field.errors }}
+            </div>
+          {% endfor %}
+          <button class="button" type="submit" style="width:100%">Create workspace <span>→</span></button>
+        </form>
+      </div>
+    {% else %}
+      <div class="card">
+        <p class="eyebrow">Workspace access</p>
+        <h2>Workspace creation is owner-managed</h2>
+        {% if organizations %}
+          <p class="small-muted">Your existing workspace access is listed here. New pilot workspaces are set up by designated owners; ask your pilot owner when your team needs a separate business workspace.</p>
+        {% else %}
+          <p class="small-muted">Your account is ready. Open the secure workspace invitation link sent to your verified work email to join your team. Ask the workspace owner to resend it if needed.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+    <div class="card" style="background:#f2f8f5">
+      <h3>Designed for collaboration</h3>
+      <p class="small-muted">Invite colleagues with the right access level. Owners and admins manage the team, members work on bids, and viewers can follow progress.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

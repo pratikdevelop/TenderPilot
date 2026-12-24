@@ -1,0 +1,75 @@
+# TenderPilot invite-only pilot on Render.
+# Keep Supabase PostgreSQL/Auth external; company evidence uses a private Render disk.
+services:
+  - type: web
+    name: tenderpilot-web
+    runtime: docker
+    plan: 0.5c-512mb
+    region: singapore
+    branch: deployment
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    preDeployCommand: python manage.py migrate --noinput
+    healthCheckPath: /health/ready/
+    disk:
+      name: tenderpilot-private-media
+      mountPath: /app/media
+      sizeGB: 1
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings
+      - key: DJANGO_SECURE_SSL_REDIRECT
+        value: "true"
+      - key: DJANGO_ALLOWED_HOSTS
+        fromService:
+          name: tenderpilot-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        fromService:
+          name: tenderpilot-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: DB_ENGINE
+        value: postgresql
+      - key: POSTGRES_DB
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: POSTGRES_HOST
+        sync: false
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: POSTGRES_SSLMODE
+        value: require
+      - key: DB_CONN_MAX_AGE
+        value: "60"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_REQUIRE_EMAIL_VERIFICATION
+        value: "true"
+      - key: SUPABASE_REQUIRE_PILOT_INVITATION
+        value: "true"
+      - key: SUPABASE_PILOT_OWNER_EMAILS
+        sync: false
+      - key: SUPABASE_AUTH_TIMEOUT
+        value: "8"
+      - key: SUPABASE_DJANGO_SESSION_AGE
+        value: "3300"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: LOG_LEVEL
+        value: INFO

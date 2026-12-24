@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Bid · {{ bid.tender.title|truncatechars:55 }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><a href="{% url 'workspace_bid_list' workspace.pk %}">Bid workspace</a><span>/</span><span class="current">Bid details</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Bid workspace · {{ workspace.name }}</p><h1>{{ bid.tender.title }}</h1><p class="subtitle">{{ bid.tender.authority|default:bid.tender.department|default:"Issuing authority not listed" }} · {{ bid.tender.source_reference }}</p></div>
+  <div class="button-row">
+    {% if bid.decision == "bid" %}<span class="badge badge-green">Decision: Bid</span>{% elif bid.decision == "no_bid" %}<span class="badge badge-red">Decision: No bid</span>{% else %}<span class="badge badge-neutral">Decision pending</span>{% endif %}
+    <a class="button-secondary" href="{% url 'workspace_tender_detail' workspace.pk bid.tender_id %}">View tender ↗</a>
+  </div>
+</div>
+
+<div class="detail-layout">
+  <div class="detail-main">
+    <section class="card">
+      <div class="card-header"><div><h2>Bid details</h2><p class="small-muted">{% if can_edit %}Keep the decision and pipeline stage up to date for your team.{% else %}You have read-only access to this bid workspace.{% endif %}</p></div>
+        {% if bid.status == "submitted" or bid.status == "awarded" %}<span class="badge badge-green">{{ bid.get_status_display }}</span>{% elif bid.status == "lost" or bid.status == "withdrawn" %}<span class="badge badge-red">{{ bid.get_status_display }}</span>{% else %}<span class="badge badge-blue">{{ bid.get_status_display }}</span>{% endif %}
+      </div>
+      {% if can_edit %}
+        <form method="post" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="form_kind" value="bid">
+          {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            {% for field in form %}
+              <div class="form-field {% if field.name == 'decision_notes' %}form-field-wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+                {{ field.errors }}
+              </div>
+            {% endfor %}
+          </div>
+          <div class="form-actions"><button type="submit" class="button">Save changes →</button><span class="small-muted">Only members, admins and owners can edit.</span></div>
+        </form>
+      {% else %}
+        <dl class="detail-list">
+          <div class="detail-row"><dt>Decision</dt><dd>{{ bid.get_decision_display }}</dd></div>
+          <div class="detail-row"><dt>Pipeline stage</dt><dd>{{ bid.get_status_display }}</dd></div>
+          <div class="detail-row"><dt>Internal reference</dt><dd>{{ bid.internal_reference|default:"Not set" }}</dd></div>
+          <div class="detail-row"><dt>Proposed amount</dt><dd>{% if bid.bid_amount %}₹{{ bid.bid_amount|floatformat:2 }}{% else %}Not set{% endif %}</dd></div>
+          <div class="detail-row"><dt>Internal notes</dt><dd>{{ bid.decision_notes|default:"No notes added"|linebreaksbr }}</dd></div>
+        </dl>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><div><h2>Compliance checklist</h2><p class="small-muted">Curated tender requirements and AI clauses explicitly imported into this workspace's bid.</p></div><span class="badge badge-neutral">{{ compliance_items|length }} tracked</span></div>
+      {% if ai_analysis %}
+        <div class="ai-checklist-import">
+          {% if ai_analysis_stale %}
+            <p class="notice warning">The latest AI report is out of date. <a href="{% url 'workspace_tender_detail' workspace.pk bid.tender_id %}">Refresh the tender analysis</a> before importing new requirements.</p>
+          {% elif ai_analysis_requirements_count %}
+            <div><strong>{{ ai_analysis_requirements_count }} AI-extracted requirements</strong><p class="small-muted">Generated {{ ai_analysis.generated_at|date:"M j, Y · H:i" }}. Importing copies these clauses into this workspace only; the shared tender catalogue is not changed.</p></div>
+            {% if can_import_ai_requirements %}
+              <form method="post" action="{% url 'workspace_import_ai_requirements' workspace.pk bid.pk %}">
+                {% csrf_token %}
+                <button class="button" type="submit">Add {{ ai_requirements_to_import }} AI requirements to checklist →</button>
+              </form>
+            {% else %}
+              <span class="badge badge-green">All current AI requirements imported</span>
+            {% endif %}
+          {% else %}
+            <p class="small-muted">The latest AI report did not extract requirements to import.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+      <div class="requirement-list">
+        {% for item in compliance_items %}
+          <article class="compliance-item">
+            <div class="compliance-item-head">
+              <div class="compliance-item-copy">
+                <small>{% if item.workspace_requirement %}<span class="badge badge-neutral">AI extracted</span> {% endif %}{% if item.requirement_details.clause_reference %}Clause {{ item.requirement_details.clause_reference }} · {% endif %}{{ item.requirement_details.get_category_display }}{% if item.requirement_details.mandatory %} · Mandatory{% else %} · Optional{% endif %}</small>
+                <h3>{{ item.requirement_details.description }}</h3>
+                {% if item.workspace_requirement %}
+                  <p class="small-muted">AI source: {{ item.workspace_requirement.source_document }}{% if item.workspace_requirement.source_page %} · Page {{ item.workspace_requirement.source_page }}{% endif %}</p>
+                  {% if item.workspace_requirement.source_fingerprint != item.workspace_requirement.analysis.source_fingerprint %}<span class="badge badge-amber">Previous AI report version · re-check this clause</span>{% endif %}
+                {% endif %}
+                {% if item.requirement_details.source_page %}<p class="small-muted">Source page {{ item.requirement_details.source_page }}</p>{% endif %}
+                {% if item.requirement_details.source_quote %}<blockquote class="requirement-quote">{{ item.requirement_details.source_quote }}</blockquote>{% endif %}
+              </div>
+              <div class="compliance-state">
+                {% if item.status == "satisfied" %}<span class="badge badge-green">Satisfied</span>
+                {% elif item.status == "not_met" %}<span class="badge badge-red">Not met</span>
+                {% elif item.status == "needs_review" %}<span class="badge badge-blue">Needs review</span>
+                {% elif item.status == "in_progress" %}<span class="badge badge-blue">In progress</span>
+                {% else %}<span class="badge badge-neutral">Not started</span>{% endif %}
+                {% if item.human_verified %}<span class="verification-label">✓ Human verified</span>{% endif %}
+              </div>
+            </div>
+
+            <div class="reviewer-strip">
+              <div class="reviewer-assignee">
+                <span class="reviewer-avatar">{% if item.assigned_to %}{{ item.assigned_to.get_full_name|default:item.assigned_to.username|slice:":1"|upper }}{% else %}—{% endif %}</span>
+                <div>
+                  <small>Assigned reviewer</small>
+                  <strong>{% if item.assigned_to %}{{ item.assigned_to.get_full_name|default:item.assigned_to.email|default:item.assigned_to.username }}{% else %}Unassigned{% endif %}</strong>
+                  {% if item.assigned_at %}<span class="small-muted">Assigned {{ item.assigned_at|date:"M j, Y" }} by {{ item.assigned_by.get_full_name|default:item.assigned_by.email|default:item.assigned_by.username }}</span>{% endif %}
+                </div>
+              </div>
+              {% if can_assign_reviewers %}
+                <form method="post" action="{% url 'workspace_assign_compliance_reviewer' workspace.pk bid.pk item.pk %}" class="reviewer-assignment-form">
+                  {% csrf_token %}
+                  <label for="{{ item.assignment_form.assigned_to.id_for_label }}">Change reviewer</label>
+                  {{ item.assignment_form.assigned_to }}
+                  {{ item.assignment_form.assigned_to.errors }}
+                  <button class="button-secondary" type="submit">Save assignment</button>
+                </form>
+              {% elif item.assigned_to_id == request.user.pk %}
+                <span class="badge badge-green">Assigned to you</span>
+              {% endif %}
+            </div>
+
+            {% if item.evidence_document %}
+              <p class="evidence-link"><span>Evidence</span><a href="{% url 'workspace_document_download' workspace.pk item.evidence_document_id %}">{{ item.evidence_document.original_filename|default:item.evidence_document.get_document_type_display }}</a></p>
+            {% else %}
+              <p class="evidence-link evidence-empty">No supporting document attached.</p>
+            {% endif %}
+            {% if item.human_verified %}
+              <p class="verification-meta">Reviewed by {{ item.verified_by.get_full_name|default:item.verified_by.email|default:item.verified_by.username }}{% if item.verified_at %} · {{ item.verified_at|date:"M j, Y · H:i" }}{% endif %}</p>
+            {% endif %}
+            {% if item.ai_assessment %}<p class="ai-assessment"><strong>AI draft assessment:</strong> {{ item.ai_assessment }}</p>{% endif %}
+
+            {% if item.can_update %}
+              <form method="post" class="compliance-edit-form">
+                {% csrf_token %}
+                <input type="hidden" name="form_kind" value="compliance">
+                <input type="hidden" name="compliance_item_id" value="{{ item.pk }}">
+                <div class="compliance-form-fields">
+                  <div class="form-field"><label for="{{ item.update_form.status.id_for_label }}">Progress</label>{{ item.update_form.status }}{{ item.update_form.status.errors }}</div>
+                  <div class="form-field"><label for="{{ item.update_form.evidence_document.id_for_label }}">Attach evidence</label>{{ item.update_form.evidence_document }}{{ item.update_form.evidence_document.errors }}<span class="helptext">Select a document from this workspace's private library.</span></div>
+                  <button type="submit" class="button-secondary">Save requirement</button>
+                </div>
+              </form>
+            {% elif can_edit %}
+              <p class="reviewer-lock-note">This requirement is assigned to {{ item.assigned_to.get_full_name|default:item.assigned_to.email|default:item.assigned_to.username }}. Only the assigned reviewer or a workspace owner/admin can update it.</p>
+            {% endif %}
+
+            {% if can_verify %}
+              <div class="compliance-review-row">
+                {% if item.human_verified %}
+                  <form method="post" action="{% url 'workspace_verify_compliance_item' workspace.pk bid.pk item.pk %}">{% csrf_token %}<button class="button-quiet" type="submit">Reopen review</button></form>
+                {% elif item.status == "satisfied" or item.status == "not_met" %}
+                  <form method="post" action="{% url 'workspace_verify_compliance_item' workspace.pk bid.pk item.pk %}">{% csrf_token %}<button class="button-quiet" type="submit">Mark human verified</button></form>
+                {% else %}
+                  <span class="small-muted">Admin verification is available after a Satisfied or Not met decision.</span>
+                {% endif %}
+              </div>
+            {% endif %}
+          </article>
+        {% empty %}
+          <div class="empty-state"><h3>No checklist requirements yet</h3><p class="small-muted">Use the AI Tender Copilot from the tender page, review its source-referenced clauses, then add the requirements to this bid checklist. Curated requirements also appear here automatically.</p></div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card activity-card" id="activity-timeline">
+      <div class="card-header"><div><p class="eyebrow">Audit trail</p><h2>Bid activity</h2><p class="small-muted">A chronological record of bid, evidence, assignment and review changes.</p></div><span class="badge badge-neutral">{{ activity_page_obj.paginator.count }} events</span></div>
+      <div class="activity-timeline">
+        {% for activity in activity_page_obj %}
+          <article class="activity-entry">
+            <span class="activity-marker"></span>
+            <div class="activity-entry-content">
+              <div class="activity-entry-top"><span class="activity-type">{{ activity.get_event_type_display }}</span><time>{{ activity.created_at|date:"M j, Y · H:i" }}</time></div>
+              <p>{{ activity.summary }}</p>
+              <small>By {% if activity.actor %}{{ activity.actor.get_full_name|default:activity.actor.email|default:activity.actor.username }}{% else %}System{% endif %}</small>
+            </div>
+          </article>
+        {% empty %}
+          <div class="empty-state"><h3>No activity yet</h3><p class="small-muted">Bid updates and review actions will appear here as your team works.</p></div>
+        {% endfor %}
+      </div>
+      {% if activity_page_obj.has_other_pages %}
+        <div class="activity-pagination">
+          {% if activity_page_obj.has_previous %}<a class="button-quiet" href="?activity_page={{ activity_page_obj.previous_page_number }}#activity-timeline">← Newer activity</a>{% endif %}
+          <span class="small-muted">Page {{ activity_page_obj.number }} of {{ activity_page_obj.paginator.num_pages }}</span>
+          {% if activity_page_obj.has_next %}<a class="button-quiet" href="?activity_page={{ activity_page_obj.next_page_number }}#activity-timeline">Older activity →</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card evidence-library-card">
+      <div class="card-header"><div><p class="eyebrow">Workspace documents</p><h2>Company evidence library</h2><p class="small-muted">Reusable certificates and supporting documents for bids in this workspace.</p></div><span class="badge badge-neutral">{{ company_documents|length }} recent</span></div>
+      <div class="evidence-document-list">
+        {% for document in company_documents %}
+          <div class="evidence-document">
+            <div class="document-icon">PDF</div>
+            <div class="evidence-document-copy">
+              <strong>{{ document.original_filename|default:document.get_document_type_display }}</strong>
+              <small>{{ document.get_document_type_display }}{% if document.expires_on %} · Expires {{ document.expires_on|date:"M j, Y" }}{% endif %}</small>
+              {% if document.is_verified %}
+                <span class="verification-label">✓ Workspace verified{% if document.verified_by %} by {{ document.verified_by.get_full_name|default:document.verified_by.email|default:document.verified_by.username }}{% endif %}{% if document.verified_at %} · {{ document.verified_at|date:"M j, Y · H:i" }}{% endif %}</span>
+              {% else %}
+                <span class="small-muted">Not yet verified by a workspace admin</span>
+              {% endif %}
+            </div>
+            {% if document.file %}
+              <a class="button-quiet" href="{% url 'workspace_document_download' workspace.pk document.pk %}">Download ↗</a>
+              {% if can_upload_documents %}
+                <form method="post" action="{% url 'workspace_verify_company_document' workspace.pk bid.pk document.pk %}">
+                  {% csrf_token %}
+                  <button class="button-quiet" type="submit">{% if document.is_verified %}Reopen verification{% else %}Verify evidence{% endif %}</button>
+                </form>
+              {% endif %}
+            {% else %}
+              <span class="small-muted">No file</span>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="small-muted">No company documents have been uploaded to this workspace yet.</p>
+        {% endfor %}
+      </div>
+      {% if can_upload_documents %}
+        <div class="upload-panel">
+          <h3>Add company evidence</h3>
+          <p class="small-muted">PDF, PNG or JPEG · Maximum 10 MB. Files are stored privately and downloaded through a workspace permission check.</p>
+          <form method="post" enctype="multipart/form-data" class="document-upload-form">
+            {% csrf_token %}
+            <input type="hidden" name="form_kind" value="document_upload">
+            <div class="form-grid">
+              {% for field in document_upload_form %}
+                <div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+              {% endfor %}
+            </div>
+            <div class="form-actions"><button type="submit" class="button">Upload document →</button></div>
+          </form>
+        </div>
+      {% else %}
+        <p class="small-muted upload-permission-note">Only workspace owners and admins can add or replace company documents. Members can attach existing evidence to requirements.</p>
+      {% endif %}
+    </section>
+  </div>
+  <aside class="detail-side">
+    <section class="card">
+      <p class="eyebrow">Bid record</p><h2>Workspace information</h2>
+      <dl class="detail-list" style="margin-top:1rem">
+        <div class="detail-row"><dt>Created by</dt><dd>{{ bid.created_by.get_full_name|default:bid.created_by.email|default:bid.created_by.username }}</dd></div>
+        <div class="detail-row"><dt>Created</dt><dd>{{ bid.created_at|date:"M j, Y" }}</dd></div>
+        <div class="detail-row"><dt>Last updated</dt><dd>{{ bid.updated_at|date:"M j, Y · H:i" }}</dd></div>
+        <div class="detail-row"><dt>Role</dt><dd>{{ role|title }}</dd></div>
+        <div class="detail-row"><dt>Internal reference</dt><dd>{{ bid.internal_reference|default:"Not set" }}</dd></div>
+      </dl>
+    </section>
+    <section class="card">
+      <p class="eyebrow">Tender deadline</p>
+      <h2>{% if bid.tender.submission_deadline %}{{ bid.tender.submission_deadline|date:"M j, Y" }}{% else %}Not listed{% endif %}</h2>
+      <p class="small-muted">{% if bid.tender.submission_deadline %}{{ bid.tender.submission_deadline|date:"H:i" }} local time. Confirm the deadline in the official tender notice before submission.{% else %}The source record does not include a submission deadline. Check the original notice.{% endif %}</p>
+      <a class="button-secondary" href="{{ bid.tender.source_url }}" target="_blank" rel="noopener noreferrer">Open original notice ↗</a>
+    </section>
+    <section class="card" style="background:#f2f8f5">
+      <h3>Keep your record current</h3>
+      <p class="small-muted">Assign each requirement to an owner, use evidence from the private library, then capture a human review. Every key action is recorded in the bid activity timeline.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

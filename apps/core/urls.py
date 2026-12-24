@@ -1,5 +1,9 @@
 from django.urls import path
 
-from .views import health
+from .views import live, ready
 
-urlpatterns = [path("", health, name="health")]
+urlpatterns = [
+    path("live/", live, name="health-live"),
+    path("ready/", ready, name="health-ready"),
+    path("", live, name="health"),
+]

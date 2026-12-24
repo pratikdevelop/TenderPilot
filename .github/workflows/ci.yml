@@ -2,11 +2,129 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, deployment]
   pull_request:
+    branches: [main, deployment]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: tenderpilot_ci
+          POSTGRES_USER: tenderpilot
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tenderpilot -d tenderpilot_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose deployment definition
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          rm .env
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Set up project Python
+        run: uv python install 3.12
+      - name: Verify lockfile and sync dependencies
+        run: |
+          uv lock --check
+          uv sync --locked --all-groups --extra ai
+      - name: Validate Render Blueprint
+        run: |
+          ruby -ryaml -e '
+            blueprint = YAML.load_file("render.yaml")
+            service = blueprint.fetch("services").find { |item| item["name"] == "tenderpilot-web" }
+            abort "Missing Render web service" unless service
+            abort "Render must use the Docker runtime" unless service["runtime"] == "docker"
+            abort "Render must deploy the deployment branch" unless service["branch"] == "deployment"
+            abort "Render must wait for CI checks" unless service["autoDeployTrigger"] == "checksPass"
+            abort "Render migrations must run before startup" unless service["preDeployCommand"] == "python manage.py migrate --noinput"
+            abort "Render readiness check is missing" unless service["healthCheckPath"] == "/health/ready/"
+            abort "Company evidence must use the private media mount" unless service.dig("disk", "mountPath") == "/app/media"
+            abort "A paid plan is required for pre-deploy migrations and persistent media" if service["plan"] == "free"
+            abort "Render disk services cannot configure a shutdown delay" if service.key?("maxShutdownDelaySeconds")
+            env_vars = service.fetch("envVars", [])
+            groq_key = env_vars.find { |item| item["key"] == "GROQ_API_KEY" }
+            abort "Render must prompt for the server-side Groq API key" unless groq_key && groq_key["sync"] == false
+            groq_model = env_vars.find { |item| item["key"] == "GROQ_MODEL" }
+            abort "Render must configure the supported default Groq model" unless groq_model && groq_model["value"] == "openai/gpt-oss-20b"
+            puts "Render Blueprint structure validated"
+          '
+      - name: Django production checks
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
+          SUPABASE_URL: https://ci-project.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_REQUIRE_PILOT_INVITATION: "true"
+          SUPABASE_PILOT_OWNER_EMAILS: pilot-owner@example.com
+          DB_ENGINE: postgresql
+          POSTGRES_DB: tenderpilot_ci
+          POSTGRES_USER: tenderpilot
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_SSLMODE: disable
+        run: uv run python manage.py check --deploy
+      - name: Inspect registered domain models
+        env:
+          DJANGO_SECRET_KEY: ci-test-secret
+          DJANGO_DEBUG: "true"
+          DJANGO_SETTINGS_MODULE: config.settings
+        run: |
+          uv run python -c "import django; django.setup(); from django.apps import apps; print({c.label: [m.__name__ for m in c.get_models()] for c in apps.get_app_configs() if c.name.startswith('apps.')})"
+      - name: Verify database migrations are committed
+        env:
+          DJANGO_SECRET_KEY: ci-test-secret
+          DJANGO_DEBUG: "true"
+        run: uv run python manage.py makemigrations --check --dry-run
+      - name: Apply migrations to PostgreSQL
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret-not-for-deployment-please-use-random-characters-123456789
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: localhost
+          DB_ENGINE: postgresql
+          POSTGRES_DB: tenderpilot_ci
+          POSTGRES_USER: tenderpilot
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_SSLMODE: disable
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
+          SUPABASE_URL: https://ci-project.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_REQUIRE_PILOT_INVITATION: "true"
+          SUPABASE_PILOT_OWNER_EMAILS: pilot-owner@example.com
+        run: uv run python manage.py migrate --noinput
+      - name: Test
+        env:
+          DJANGO_SECRET_KEY: ci-test-secret
+          DJANGO_DEBUG: "true"
+        run: uv run pytest
+      - name: Lint
+        run: uv run ruff check .
+      - name: Build production image
+        run: docker build --pull -t tenderpilot:ci .
+
+  legacy-python38:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,13 +132,17 @@ jobs:
         uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - name: Set up project Python
-        run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --all-groups
-      - name: Django checks
-        run: uv run python manage.py check
-      - name: Tests
-        run: uv run pytest
-      - name: Lint
-        run: uv run ruff check .
+      - name: Install isolated Python 3.8
+        run: uv python install 3.8
+      - name: Verify lockfile and sync Python 3.8 fallback dependencies
+        run: |
+          uv lock --check
+          uv sync --locked --python 3.8 --all-groups --extra ai
+      - name: Check Python 3.8 compatibility
+        env:
+          DJANGO_SECRET_KEY: legacy-test-secret
+          DJANGO_DEBUG: "true"
+        run: |
+          uv run --python 3.8 python manage.py check
+          uv run --python 3.8 python manage.py makemigrations --check --dry-run
+          uv run --python 3.8 pytest
