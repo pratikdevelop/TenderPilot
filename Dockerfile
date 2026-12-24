@@ -13,13 +13,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=uv /uv /uvx /bin/
 WORKDIR /app
 
-RUN groupadd --system --gid 10001 tenderpilot \
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y gosu \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 tenderpilot \
     && useradd --system --uid 10001 --gid tenderpilot --home-dir /app tenderpilot
 
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --python /usr/local/bin/python --locked --no-dev --no-install-project --extra ai
 
 COPY --chown=tenderpilot:tenderpilot . .
+COPY --chown=root:root docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 
 # Generate the production WhiteNoise manifest during image build.
 # These temporary values are build-only; runtime secrets are supplied at deployment.
@@ -37,9 +41,13 @@ RUN DJANGO_DEBUG=false \
     python manage.py collectstatic --noinput
 
 RUN mkdir -p /app/media \
-    && chown -R tenderpilot:tenderpilot /app /opt/venv
+    && chown -R tenderpilot:tenderpilot /app /opt/venv \
+    && chmod 0755 /usr/local/bin/docker-entrypoint
 
-USER tenderpilot
+# Render mounts its persistent disk after image creation. Fix mount ownership,
+# then drop privileges before executing Gunicorn or a one-off release command.
+USER root
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]
 # Render's default web-service port. Local Compose overrides PORT to 8000.
 EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

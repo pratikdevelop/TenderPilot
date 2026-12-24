@@ -84,7 +84,7 @@
             <span class="requirement-dot">◷</span>
             <div class="requirement-copy">
               <strong>{{ item.label }}: {{ item.value }}</strong>
-              <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% else %}, tender record{% endif %}</small>
+              <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% elif item.source_document == "Tender catalogue record" %}, tender record{% else %}, unpaginated source text{% endif %}</small>
               <p>“{{ item.source_quote }}”</p>
             </div>
           </div>
@@ -109,7 +109,7 @@
             <p>{{ item.match.explanation }}</p>
             {% if item.match.evidence_titles %}<small>Evidence considered: {{ item.match.evidence_titles|join:", " }}</small>{% endif %}
             {% if item.match.next_action %}<p><strong>Next action:</strong> {{ item.match.next_action }}</p>{% endif %}
-            <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% else %}, tender record{% endif %}</small>
+            <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% elif item.source_document == "Tender catalogue record" %}, tender record{% else %}, unpaginated source text{% endif %}</small>
             <p>“{{ item.source_quote }}”</p>
           </div>
         </div>
@@ -126,7 +126,7 @@
             <span class="requirement-dot">!</span>
             <div class="requirement-copy">
               <p>{{ item.description }}</p>
-              <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% else %}, tender record{% endif %}</small>
+              <small>Source: {{ item.source_document }}{% if item.source_page %}, page {{ item.source_page }}{% elif item.source_document == "Tender catalogue record" %}, tender record{% else %}, unpaginated source text{% endif %}</small>
               <p>“{{ item.source_quote }}”</p>
             </div>
           </div>
