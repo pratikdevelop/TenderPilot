@@ -52,6 +52,7 @@ class TenderDocument(models.Model):
     extracted_text = models.TextField(blank=True)
     extraction_status = models.CharField(max_length=24, default="pending")
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["uploaded_at"]
@@ -110,6 +111,7 @@ class TenderWorkspaceAnalysis(models.Model):
     model_name = models.CharField(max_length=120)
     source_fingerprint = models.CharField(max_length=64, db_index=True)
     evidence_document_ids = models.JSONField(default=list, blank=True)
+    source_versions = models.JSONField(default=dict, blank=True)
     consented_at = models.DateTimeField()
     generated_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)

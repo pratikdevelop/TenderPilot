@@ -1,5 +1,6 @@
 # Generated for workspace-level company profile and evidence management.
 import django.db.models.deletion
+import django.utils.timezone
 from django.conf import settings
 from django.db import migrations, models
 
@@ -14,7 +15,8 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="companydocument",
             name="updated_at",
-            field=models.DateTimeField(auto_now=True),
+            field=models.DateTimeField(auto_now=True, default=django.utils.timezone.now),
+            preserve_default=False,
         ),
         migrations.CreateModel(
             name="OrganizationActivity",

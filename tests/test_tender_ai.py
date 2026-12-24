@@ -326,3 +326,54 @@ def test_tender_document_download_requires_workspace_access(client, tmp_path):
 
         client.force_login(outsider)
         assert client.get(url).status_code == 404
+
+@pytest.mark.django_db
+def test_ai_report_is_marked_stale_after_company_profile_changes(monkeypatch):
+    from apps.tenders.ai import analysis_is_stale
+
+    owner = make_user("ai-stale-owner", "ai-stale-owner@example.com")
+    workspace = make_workspace(owner)
+    tender = make_tender("AI-STALE-PROFILE")
+    monkeypatch.setattr("apps.tenders.ai.generate_structured_completion", lambda *args, **kwargs: sample_result())
+    report, _ = analyze_workspace_tender(tender, workspace, [], owner)
+    assert not analysis_is_stale(report, tender, workspace, [])
+    workspace.legal_name = "Changed Supplies Private Limited"
+    workspace.save()
+    assert analysis_is_stale(report, tender, workspace, [])
+
+
+@pytest.mark.django_db
+def test_ai_report_is_marked_stale_after_selected_evidence_verification_changes(monkeypatch, tmp_path):
+    from apps.tenders.ai import analysis_is_stale
+
+    owner = make_user("ai-stale-evidence-owner", "ai-stale-evidence@example.com")
+    workspace = make_workspace(owner)
+    tender = make_tender("AI-STALE-EVIDENCE")
+    with override_settings(MEDIA_ROOT=tmp_path):
+        document = CompanyDocument.objects.create(
+            organization=workspace, document_type=CompanyDocument.DocumentType.GST_CERTIFICATE,
+            original_filename="gst.pdf",
+            file=SimpleUploadedFile("gst.pdf", b"%PDF-1.7\\nevidence", content_type="application/pdf"),
+        )
+        monkeypatch.setattr("apps.tenders.ai.extract_pdf_pages", lambda *args, **kwargs: [{"page": 1, "text": "GST certificate for example company"}])
+        monkeypatch.setattr("apps.tenders.ai.generate_structured_completion", lambda *args, **kwargs: sample_result())
+        report, _ = analyze_workspace_tender(tender, workspace, [document], owner)
+        assert not analysis_is_stale(report, tender, workspace, [document])
+        document.is_verified = True
+        document.verified_by = owner
+        document.verified_at = timezone.now()
+        document.save()
+        assert analysis_is_stale(report, tender, workspace, [document])
+
+
+@pytest.mark.django_db
+def test_ai_report_is_marked_stale_when_a_tender_document_is_added(monkeypatch):
+    from apps.tenders.ai import analysis_is_stale
+
+    owner = make_user("ai-stale-tender-owner", "ai-stale-tender@example.com")
+    workspace = make_workspace(owner)
+    tender = make_tender("AI-STALE-TENDER-DOC")
+    monkeypatch.setattr("apps.tenders.ai.generate_structured_completion", lambda *args, **kwargs: sample_result())
+    report, _ = analyze_workspace_tender(tender, workspace, [], owner)
+    TenderDocument.objects.create(tender=tender, title="Revised tender terms", extracted_text="Revised clause 2.1 applies.")
+    assert analysis_is_stale(report, tender, workspace, [])

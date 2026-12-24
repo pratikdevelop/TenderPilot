@@ -127,6 +127,48 @@ def _normalise_text(value):
     return re.sub(r"\s+", " ", value or "").strip().casefold()
 
 
+def build_source_versions(tender, organization, evidence_documents):
+    """Capture source-version metadata to detect stale saved AI reports."""
+    tender_documents = TenderDocument.objects.filter(tender=tender).order_by("pk")
+    return {
+        "tender_updated_at": tender.updated_at.isoformat() if tender.updated_at else None,
+        "organization_updated_at": organization.updated_at.isoformat() if organization.updated_at else None,
+        "tender_documents": {
+            str(document.pk): {
+                "updated_at": document.updated_at.isoformat() if document.updated_at else None,
+                "file_name": document.file.name if document.file else "",
+                "extracted_text_hash": hashlib.sha256(
+                    (document.extracted_text or "").encode("utf-8")
+                ).hexdigest(),
+            }
+            for document in tender_documents
+        },
+        "company_evidence": {
+            str(document.pk): {
+                "updated_at": document.updated_at.isoformat() if document.updated_at else None,
+                "is_verified": bool(document.is_verified),
+                "expires_on": document.expires_on.isoformat() if document.expires_on else None,
+                "file_name": document.file.name if document.file else "",
+            }
+            for document in evidence_documents
+        },
+    }
+
+
+def analysis_is_stale(analysis, tender, organization, evidence_documents):
+    """A report is stale when any source, selected evidence or verification changed."""
+    if not analysis.source_versions:
+        return True
+    current = build_source_versions(tender, organization, evidence_documents)
+    if current != analysis.source_versions:
+        return True
+    today = timezone.localdate()
+    return any(
+        document.expires_on and document.expires_on < today
+        for document in evidence_documents
+    )
+
+
 def _redact_obvious_identifiers(value):
     """Mask common personal/business identifiers before selected text leaves Django."""
     value = re.sub(r"\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b", "[REDACTED GSTIN]", value, flags=re.I)
@@ -388,11 +430,13 @@ def analyze_workspace_tender(tender, organization, documents, user, consented_at
     """Generate or reuse a workspace-private AI brief and evidence match."""
     sources = _source_pages(tender)
     profile, evidence = _evidence_context(organization, documents)
+    source_versions = build_source_versions(tender, organization, documents)
     input_payload = {
         "model": settings.GROQ_MODEL,
         "tender_sources": sources,
         "company_profile": profile,
         "selected_company_evidence": evidence,
+        "source_versions": source_versions,
     }
     fingerprint = hashlib.sha256(
         json.dumps(input_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -452,6 +496,7 @@ def analyze_workspace_tender(tender, organization, documents, user, consented_at
             "model_name": settings.GROQ_MODEL,
             "source_fingerprint": fingerprint,
             "evidence_document_ids": [document.pk for document in documents],
+            "source_versions": source_versions,
             "consented_at": consented_at or timezone.now(),
             "generated_at": timezone.now(),
         },

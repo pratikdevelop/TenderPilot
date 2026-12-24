@@ -22,7 +22,7 @@ from apps.organizations.access import (
 )
 from apps.organizations.models import CompanyDocument, OrganizationMembership
 
-from .ai import TenderAIError, analyze_workspace_tender
+from .ai import TenderAIError, analysis_is_stale, analyze_workspace_tender
 from .models import Tender, TenderDocument, TenderWorkspaceAnalysis
 
 logger = logging.getLogger(__name__)
@@ -141,6 +141,16 @@ def tender_detail(request, pk, tender_id):
         organization=workspace,
         file__iendswith=".pdf",
     ).select_related("verified_by").order_by("-created_at")[:10]
+    selected_analysis_evidence = list(
+        CompanyDocument.objects.filter(
+            organization=workspace, pk__in=analysis.evidence_document_ids
+        ).select_related("verified_by")
+    ) if analysis else []
+    ai_analysis_stale = bool(
+        analysis and analysis_is_stale(
+            analysis, tender, workspace, selected_analysis_evidence
+        )
+    )
     return render(
         request,
         "tenders/detail.html",
@@ -158,6 +168,7 @@ def tender_detail(request, pk, tender_id):
             "can_run_ai": can_run_ai,
             "ai_enabled": bool(settings.GROQ_API_KEY),
             "ai_analysis": analysis,
+            "ai_analysis_stale": ai_analysis_stale,
             "ai_evidence_documents": ai_evidence_documents,
         },
     )

@@ -66,8 +66,10 @@
         <p class="eyebrow">Latest workspace report</p>
         <h3>AI analysis</h3>
         <p class="small-muted">Generated {{ ai_analysis.generated_at|date:"M j, Y · H:i" }}{% if ai_analysis.created_by %} by {{ ai_analysis.created_by.get_full_name|default:ai_analysis.created_by.email|default:ai_analysis.created_by.username }}{% endif %} · {{ ai_analysis.model_name }}</p>
+        {% if ai_analysis_stale %}<div class="notice warning">This report is out of date. Tender details, company profile, selected evidence or evidence validity changed after analysis. Generate a fresh report before relying on these findings.</div>{% endif %}
       </div>
-      {% if ai_analysis.result.readiness_status == "potentially_ready" %}<span class="badge badge-green">Potentially supported</span>
+      {% if ai_analysis_stale %}<span class="badge badge-amber">Out of date</span>
+      {% elif ai_analysis.result.readiness_status == "potentially_ready" %}<span class="badge badge-green">Potentially supported</span>
       {% elif ai_analysis.result.readiness_status == "gaps_found" %}<span class="badge badge-red">Gaps found</span>
       {% else %}<span class="badge badge-amber">More information needed</span>{% endif %}
     </div>
