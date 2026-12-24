@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.text import get_valid_filename
@@ -17,6 +19,29 @@ class OrganizationForm(forms.ModelForm):
             "registered_city",
             "website",
         )
+
+    def clean_gstin(self):
+        value = (self.cleaned_data.get("gstin") or "").strip().upper()
+        if value and not re.fullmatch(
+            r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", value
+        ):
+            raise ValidationError("Enter a valid 15-character GSTIN.")
+        return value
+
+    def clean_pan(self):
+        value = (self.cleaned_data.get("pan") or "").strip().upper()
+        if value and not re.fullmatch(r"[A-Z]{5}[0-9]{4}[A-Z]", value):
+            raise ValidationError("Enter a valid 10-character PAN.")
+        return value
+
+    def clean(self):
+        cleaned = super().clean()
+        gstin, pan = cleaned.get("gstin"), cleaned.get("pan")
+        if gstin and pan and gstin[2:12] != pan:
+            self.add_error(
+                "gstin", "The PAN embedded in this GSTIN does not match the PAN field."
+            )
+        return cleaned
 
 
 class OrganizationInvitationForm(forms.Form):

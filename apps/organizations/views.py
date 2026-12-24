@@ -17,10 +17,15 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import OrganizationForm, OrganizationInvitationForm
+from .forms import (
+    CompanyDocumentUploadForm,
+    OrganizationForm,
+    OrganizationInvitationForm,
+)
 from .models import (
     CompanyDocument,
     Organization,
+    OrganizationActivity,
     OrganizationInvitation,
     OrganizationMembership,
 )
@@ -73,6 +78,16 @@ def _can_create_workspace(user):
         for email in settings.SUPABASE_PILOT_OWNER_EMAILS
     }
     return _normalized_email(user.email) in approved_emails
+
+
+def _record_workspace_activity(organization, actor, event_type, summary, details=None):
+    return OrganizationActivity.objects.create(
+        organization=organization,
+        actor=actor,
+        event_type=event_type,
+        summary=summary[:300],
+        details=details or {},
+    )
 
 
 def _workspace_list_context(request, form=None):
@@ -532,3 +547,123 @@ def download_company_document(request, pk, document_id):
     )
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+@login_required(login_url="auth_login")
+@require_http_methods(["GET", "POST"])
+def workspace_settings(request, pk):
+    """Manage a company's profile and evidence without requiring an existing bid."""
+    organization = get_object_or_404(_visible_organizations(request.user), pk=pk)
+    role = _role_for(organization, request.user)
+    if role is None and not request.user.is_superuser:
+        raise Http404
+    can_manage = _can_manage(role) or request.user.is_superuser
+
+    profile_form = OrganizationForm(instance=organization)
+    document_upload_form = CompanyDocumentUploadForm()
+    if request.method == "POST":
+        if not can_manage:
+            raise PermissionDenied
+        form_kind = request.POST.get("form_kind")
+        if form_kind == "profile":
+            profile_form = OrganizationForm(request.POST, instance=organization)
+            if profile_form.is_valid():
+                changed_fields = list(profile_form.changed_data)
+                profile_form.save()
+                if changed_fields:
+                    _record_workspace_activity(
+                        organization,
+                        request.user,
+                        OrganizationActivity.EventType.PROFILE_UPDATED,
+                        "Updated the company profile.",
+                        {"changed_fields": changed_fields},
+                    )
+                    messages.success(request, "Company profile updated.")
+                else:
+                    messages.info(request, "No company profile changes to save.")
+                return redirect("workspace_settings", pk=organization.pk)
+        elif form_kind == "document_upload":
+            document_upload_form = CompanyDocumentUploadForm(request.POST, request.FILES)
+            if document_upload_form.is_valid():
+                document = document_upload_form.save(commit=False)
+                document.organization = organization
+                document.original_filename = document_upload_form.cleaned_data["file"].name
+                document.save()
+                _record_workspace_activity(
+                    organization,
+                    request.user,
+                    OrganizationActivity.EventType.EVIDENCE_UPLOADED,
+                    f"Uploaded {document.get_document_type_display()} to the company evidence library.",
+                    {"document_id": document.pk, "document_type": document.document_type},
+                )
+                messages.success(request, "Company evidence added to the workspace library.")
+                return redirect("workspace_settings", pk=organization.pk)
+
+    documents = list(
+        organization.documents.select_related("verified_by").order_by("-created_at")[:50]
+    )
+    today = timezone.localdate()
+    for document in documents:
+        document.is_expired = bool(document.expires_on and document.expires_on < today)
+
+    activity_page_obj = Paginator(
+        organization.activities.select_related("actor").all(), 10
+    ).get_page(request.GET.get("activity_page"))
+    return render(
+        request,
+        "organizations/settings.html",
+        {
+            "workspace": organization,
+            "organization": organization,
+            "role": role or "owner",
+            "active_nav": "settings",
+            "can_manage": can_manage,
+            "profile_form": profile_form,
+            "document_upload_form": document_upload_form,
+            "company_documents": documents,
+            "activity_page_obj": activity_page_obj,
+        },
+    )
+
+
+@login_required(login_url="auth_login")
+@require_POST
+def verify_workspace_company_document(request, pk, document_id):
+    """Verify or reopen company evidence from the workspace-level library."""
+    organization = get_object_or_404(_visible_organizations(request.user), pk=pk)
+    role = _role_for(organization, request.user)
+    if not (_can_manage(role) or request.user.is_superuser):
+        raise PermissionDenied
+    document = get_object_or_404(
+        CompanyDocument.objects.filter(organization=organization), pk=document_id
+    )
+    if document.is_verified:
+        document.is_verified = False
+        document.verified_by = None
+        document.verified_at = None
+        event_type = OrganizationActivity.EventType.EVIDENCE_REOPENED
+        summary = f"Reopened verification for {document.get_document_type_display()} evidence."
+        success_message = "Company evidence verification reopened."
+    else:
+        if not document.file:
+            messages.error(request, "Upload a file before verifying this evidence.")
+            return redirect("workspace_settings", pk=organization.pk)
+        if document.expires_on and document.expires_on < timezone.localdate():
+            messages.error(request, "Expired company evidence cannot be verified.")
+            return redirect("workspace_settings", pk=organization.pk)
+        document.is_verified = True
+        document.verified_by = request.user
+        document.verified_at = timezone.now()
+        event_type = OrganizationActivity.EventType.EVIDENCE_VERIFIED
+        summary = f"Verified {document.get_document_type_display()} company evidence."
+        success_message = "Company evidence marked as workspace verified."
+    document.save(update_fields=("is_verified", "verified_by", "verified_at", "updated_at"))
+    _record_workspace_activity(
+        organization,
+        request.user,
+        event_type,
+        summary,
+        {"document_id": document.pk, "document_type": document.document_type},
+    )
+    messages.success(request, success_message)
+    return redirect("workspace_settings", pk=organization.pk)

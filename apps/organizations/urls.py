@@ -8,6 +8,8 @@ from . import views
 urlpatterns = [
     path("", views.workspace_list, name="workspace_list"),
     path("<int:pk>/", views.workspace_detail, name="workspace_detail"),
+    path("<int:pk>/settings/", views.workspace_settings, name="workspace_settings"),
+    path("<int:pk>/documents/<int:document_id>/verify/", views.verify_workspace_company_document, name="workspace_verify_company_document"),
     path("<int:pk>/tenders/", tender_views.tender_list, name="workspace_tender_list"),
     path("<int:pk>/tenders/<int:tender_id>/", tender_views.tender_detail, name="workspace_tender_detail"),
     path("<int:pk>/tenders/<int:tender_id>/ai-analyze/", tender_views.analyze_tender, name="workspace_tender_ai_analyze"),

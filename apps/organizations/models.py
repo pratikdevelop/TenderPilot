@@ -125,12 +125,50 @@ class CompanyDocument(models.Model):
     verified_at = models.DateTimeField(null=True, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
 
     def __str__(self):
         return f"{self.organization.name} — {self.get_document_type_display()}"
+
+
+class OrganizationActivity(models.Model):
+    """Workspace-level audit events for company profile and evidence changes."""
+
+    class EventType(models.TextChoices):
+        PROFILE_UPDATED = "profile_updated", "Company profile updated"
+        EVIDENCE_UPLOADED = "evidence_uploaded", "Company evidence uploaded"
+        EVIDENCE_VERIFIED = "evidence_verified", "Company evidence verified"
+        EVIDENCE_REOPENED = "evidence_reopened", "Company evidence verification reopened"
+
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="activities"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="organization_activity_events",
+    )
+    event_type = models.CharField(max_length=32, choices=EventType.choices)
+    summary = models.CharField(max_length=300)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=("organization", "-created_at"),
+                name="org_activity_timeline_idx",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.get_event_type_display()}: {self.summary}"
 
 
 class SupabaseIdentity(models.Model):
