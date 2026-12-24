@@ -157,3 +157,46 @@ def test_stale_ai_report_cannot_be_imported_into_compliance_checklist(client):
     assert not WorkspaceTenderRequirement.objects.exists()
     assert not ComplianceItem.objects.filter(bid=bid).exists()
     assert b"out of date" in response.content
+
+
+
+@pytest.mark.django_db
+def test_new_bid_checklist_uses_only_current_ai_requirement_version(client):
+    owner = make_user("ai-version-owner", "ai-version-owner@example.com")
+    workspace = make_workspace(owner, "AI version workspace")
+    tender = make_tender("AI-CHECKLIST-VERSION")
+    bid = Bid.objects.create(organization=workspace, tender=tender, created_by=owner)
+    analysis = make_analysis(tender, workspace, owner)
+
+    old_requirement = WorkspaceTenderRequirement.objects.create(
+        analysis=analysis,
+        source_fingerprint="c" * 64,
+        source_index=0,
+        description="Old source: submit the previous turnover format.",
+        source_document="Old tender document",
+        source_page=5,
+        source_quote="Previous turnover format must be submitted.",
+    )
+    analysis.source_fingerprint = "d" * 64
+    analysis.save(update_fields=("source_fingerprint", "updated_at"))
+    current_requirement = WorkspaceTenderRequirement.objects.create(
+        analysis=analysis,
+        source_fingerprint=analysis.source_fingerprint,
+        source_index=0,
+        description="Current source: submit audited turnover statements.",
+        source_document="Revised tender document",
+        source_page=8,
+        source_quote="Audited turnover statements must be submitted.",
+    )
+
+    client.force_login(owner)
+    response = client.get(reverse("workspace_bid_detail", args=(workspace.pk, bid.pk)))
+
+    assert response.status_code == 200
+    assert ComplianceItem.objects.filter(
+        bid=bid, workspace_requirement=old_requirement
+    ).count() == 0
+    assert ComplianceItem.objects.filter(
+        bid=bid, workspace_requirement=current_requirement
+    ).count() == 1
+    assert b"Current source: submit audited turnover statements." in response.content

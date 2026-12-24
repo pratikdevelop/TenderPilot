@@ -72,10 +72,16 @@ def _ensure_compliance_items(bid, actor=None):
             bid=bid, requirement=requirement
         )
         created += int(was_created)
-    workspace_requirements = WorkspaceTenderRequirement.objects.filter(
-        analysis__organization=bid.organization,
-        analysis__tender=bid.tender,
-    ).select_related("analysis")
+    current_analysis = TenderWorkspaceAnalysis.objects.filter(
+        organization=bid.organization,
+        tender=bid.tender,
+    ).only("pk", "source_fingerprint").first()
+    workspace_requirements = WorkspaceTenderRequirement.objects.none()
+    if current_analysis:
+        workspace_requirements = WorkspaceTenderRequirement.objects.filter(
+            analysis=current_analysis,
+            source_fingerprint=current_analysis.source_fingerprint,
+        ).select_related("analysis")
     for requirement in workspace_requirements:
         _item, was_created = ComplianceItem.objects.get_or_create(
             bid=bid, workspace_requirement=requirement
