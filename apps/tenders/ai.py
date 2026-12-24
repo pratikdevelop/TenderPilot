@@ -27,6 +27,7 @@ ANALYSIS_SCHEMA = {
         "readiness_note": {"type": "string"},
         "key_dates": {
             "type": "array",
+            "maxItems": 10,
             "items": {
                 "type": "object",
                 "properties": {
@@ -44,6 +45,7 @@ ANALYSIS_SCHEMA = {
         },
         "requirements": {
             "type": "array",
+            "maxItems": 30,
             "items": {
                 "type": "object",
                 "properties": {
@@ -70,6 +72,7 @@ ANALYSIS_SCHEMA = {
         },
         "risks": {
             "type": "array",
+            "maxItems": 10,
             "items": {
                 "type": "object",
                 "properties": {
@@ -86,6 +89,7 @@ ANALYSIS_SCHEMA = {
         },
         "matches": {
             "type": "array",
+            "maxItems": 30,
             "items": {
                 "type": "object",
                 "properties": {
@@ -331,10 +335,14 @@ def _validate_result(result, sources, evidence):
     for index, requirement in enumerate(requirements):
         match = match_map[index]
         unknown_titles = set(match.get("evidence_titles", [])) - set(evidence_map)
-        unverified_used = any(
-            not evidence_map[title]["verified_by_workspace_admin"]
+        supporting_evidence = [
+            evidence_map[title]
             for title in match.get("evidence_titles", [])
             if title in evidence_map
+        ]
+        unverified_used = any(
+            not item["verified_by_workspace_admin"] or item["expiry_status"] == "expired"
+            for item in supporting_evidence
         )
         if unknown_titles:
             match["status"] = "unclear"
@@ -343,11 +351,14 @@ def _validate_result(result, sources, evidence):
                 (match.get("explanation", "") + " ") +
                 "The model referenced evidence outside the selected documents; verify manually."
             ).strip()
-        elif match.get("status") == "supported" and unverified_used:
+        elif match.get("status") == "supported" and (
+            not supporting_evidence or unverified_used
+        ):
             match["status"] = "unclear"
             match["explanation"] = (
                 (match.get("explanation", "") + " ") +
-                "The referenced company evidence has not been verified by a workspace admin."
+                "A supported result requires selected workspace-admin-verified, unexpired "
+                "documentary evidence. Self-reported company profile fields are not proof."
             ).strip()
         requirement["match"] = match
 
@@ -396,13 +407,14 @@ def analyze_workspace_tender(tender, organization, documents, user, consented_at
         "classify category, mark mandatory only when the source makes it mandatory, and capture "
         "the clause reference when visible. Return at most 30 important requirements and at most "
         "10 key dates and 10 risks. For eligibility matches, return exactly one item per "
-        "requirement using its zero-based requirement_index. 'supported' means the supplied "
-        "company profile or a selected workspace-admin-verified document directly supports the "
-        "requirement; it is not a legal approval. Use 'gap' only when supplied company data "
-        "directly contradicts the requirement, 'missing_evidence' when required evidence was "
-        "not supplied, and 'unclear' whenever information is insufficient or ambiguous. Do not "
-        "treat an uploaded but unverified document as proof. If no suitable document is selected, "
-        "do not claim that documentary evidence is present. Use only exact titles from "
+        "requirement using its zero-based requirement_index. 'supported' may only be used when "
+        "one or more selected company documents are explicitly marked workspace-admin-verified, "
+        "not expired, and directly support that requirement. Company profile fields are "
+        "self-reported context, never proof. Use 'gap' only when supplied company data directly "
+        "contradicts the requirement, 'missing_evidence' when required evidence was not supplied, "
+        "and 'unclear' whenever information is insufficient or ambiguous. Do not treat an "
+        "uploaded but unverified or expired document as proof. If no suitable verified document "
+        "is selected, do not claim the requirement is supported. Use only exact titles from "
         "selected_company_evidence in evidence_titles. Do not issue a numeric eligibility score, "
         "guarantee qualification, or recommend automatic submission. The result is advisory."
     )

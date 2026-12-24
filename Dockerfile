@@ -46,4 +46,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '10000') + '/health/live/', timeout=3)" || exit 1
 
 # Honor Render's assigned PORT while retaining a useful default for Docker runs.
-CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:${PORT:-10000} --workers=${WEB_CONCURRENCY:-1} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
+CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:${PORT:-10000} --workers=${WEB_CONCURRENCY:-1} --threads=2 --timeout=90 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]

@@ -6,8 +6,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.core.paginator import Paginator
-from django.http import FileResponse, Http404
 from django.db.models import Q
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -241,15 +241,15 @@ def analyze_tender(request, pk, tender_id):
 @require_GET
 def download_tender_document(request, pk, tender_id, document_id):
     """Serve a curated tender PDF only inside an authorized workspace."""
-    workspace = _workspace_for_request(request.user, pk)
+    _workspace_for_request(request.user, pk)
     tender = get_object_or_404(Tender, pk=tender_id)
     document = get_object_or_404(TenderDocument, pk=document_id, tender=tender)
-    if not document.file:
+    if not document.file or not document.file.name.lower().endswith(".pdf"):
         raise Http404
     response = FileResponse(
         document.file.open("rb"),
         as_attachment=True,
-        filename="tender-document-{}.pdf".format(document.pk),
+        filename=f"tender-document-{document.pk}.pdf",
         content_type="application/pdf",
     )
     response["Cache-Control"] = "private, no-store"

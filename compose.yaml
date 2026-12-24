@@ -29,7 +29,7 @@ services:
       DB_ENGINE: postgresql
       PORT: "8000"
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
-    command: ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=$${WEB_CONCURRENCY:-2} --threads=2 --timeout=60 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
+    command: ["sh", "-c", "exec gunicorn config.wsgi:application --bind=0.0.0.0:8000 --workers=$${WEB_CONCURRENCY:-2} --threads=2 --timeout=90 --graceful-timeout=30 --max-requests=1000 --max-requests-jitter=100 --access-logfile=- --error-logfile=-"]
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
