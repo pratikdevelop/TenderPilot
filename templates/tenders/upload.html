@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Upload tender · {{ workspace.name }} · TenderPilot{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><a href="{% url 'workspace_tender_list' workspace.pk %}">Tender library</a><span>/</span><span class="current">Upload tender</span></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Private workspace document</p><h1>Upload a tender PDF</h1><p class="subtitle">Add a tender notice that only members of {{ workspace.name }} can discover, review and use in a bid workflow.</p></div>
+  <a class="button-secondary" href="{% url 'workspace_tender_list' workspace.pk %}">Back to tender library</a>
+</div>
+
+<section class="card section-stack">
+  <div class="section-intro">
+    <div><h2>Tender details</h2><p class="small-muted">Enter the tender title and submission deadline, then attach the source PDF.</p></div>
+    <span class="badge badge-neutral">Private upload</span>
+  </div>
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="form-grid">
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<span class="small-muted">{{ field.help_text }}</span>{% endif %}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="notice warning">Upload a genuine PDF file no larger than 10 MB. The file is stored on the server's private media disk and is served only after a workspace access check. Viewers can review tenders but cannot upload them.</div>
+    <div class="form-actions">
+      <button type="submit" class="button">Save private tender →</button>
+      <span class="small-muted">PDF only · 10 MB maximum · deadline required</span>
+    </div>
+  </form>
+</section>
+{% endblock %}

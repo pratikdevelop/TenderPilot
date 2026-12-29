@@ -3,11 +3,16 @@
 {% block content %}
 <p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><a href="{% url 'workspace_tender_list' workspace.pk %}">Tender library</a><span>/</span><span class="current">Tender detail</span></p>
 <div class="page-heading">
-  <div><p class="eyebrow">{{ tender.get_source_display }} · {{ tender.source_reference }}</p><h1>{{ tender.title }}</h1><p class="subtitle">{{ tender.authority|default:tender.department|default:"Issuing authority not listed" }}{% if tender.location %} · {{ tender.location }}{% endif %}</p></div>
+  <div><p class="eyebrow">{{ tender.get_source_display }} · {{ tender.source_reference }}{% if tender.organization_id %} · Private to {{ workspace.name }}{% endif %}</p><h1>{{ tender.title }}</h1><p class="subtitle">{{ tender.authority|default:tender.department|default:"Issuing authority not listed" }}{% if tender.location %} · {{ tender.location }}{% endif %}</p></div>
   <div class="button-row">
     {% if existing_bid %}<a class="button" href="{% url 'workspace_bid_detail' workspace.pk existing_bid.pk %}">Open bid workspace →</a>
     {% elif can_start_bid and tender_is_open %}
       <form method="post" action="{% url 'workspace_start_bid' workspace.pk tender.pk %}">{% csrf_token %}<button type="submit" class="button">Start a bid →</button></form>
+    {% endif %}
+    {% if can_delete_tender %}
+      <form method="post" action="{% url 'workspace_tender_remove' workspace.pk tender.pk %}" onsubmit="return confirm('Remove this private tender upload? This cannot be undone. If a bid exists, the PDF will be deleted and the tender archived.');">
+        {% csrf_token %}<button type="submit" class="button-secondary">Remove upload</button>
+      </form>
     {% endif %}
   </div>
 </div>
@@ -151,7 +156,7 @@
       <div class="card-header"><div><h2>Opportunity overview</h2><p class="small-muted">Key information from the source record.</p></div>
         {% if tender.status == "closed" or tender.status == "cancelled" %}<span class="badge badge-red">{{ tender.get_status_display }}</span>{% elif tender.status == "active" or tender.status == "discovered" %}<span class="badge badge-green">{{ tender.get_status_display }}</span>{% else %}<span class="badge badge-amber">{{ tender.get_status_display }}</span>{% endif %}
       </div>
-      {% if tender.description %}<p class="muted" style="white-space:pre-line">{{ tender.description }}</p>{% else %}<p class="small-muted">A detailed description has not been added to this source record yet. Open the original notice for the complete tender document.</p>{% endif %}
+      {% if tender.description %}<p class="muted" style="white-space:pre-line">{{ tender.description }}</p>{% elif tender.organization_id %}<p class="small-muted">The uploaded PDF is the primary source notice for this private tender. Review the document before relying on any extracted or AI-generated information.</p>{% else %}<p class="small-muted">A detailed description has not been added to this source record yet. Open the original notice for the complete tender document.</p>{% endif %}
       <dl class="detail-list">
         <div class="detail-row"><dt>Reference</dt><dd>{{ tender.source_reference }}</dd></div>
         <div class="detail-row"><dt>Issuing authority</dt><dd>{{ tender.authority|default:"Not listed" }}</dd></div>
@@ -161,7 +166,7 @@
         <div class="detail-row"><dt>Published</dt><dd>{{ tender.published_at|date:"M j, Y"|default:"Not listed" }}</dd></div>
         <div class="detail-row"><dt>Submission deadline</dt><dd>{% if tender.submission_deadline %}{{ tender.submission_deadline|date:"M j, Y · H:i" }}{% else %}Not listed{% endif %}</dd></div>
       </dl>
-      <div style="margin-top:1rem"><a class="button-secondary" href="{{ tender.source_url }}" target="_blank" rel="noopener noreferrer">Open original notice ↗</a></div>
+      {% if tender.source_url %}<div style="margin-top:1rem"><a class="button-secondary" href="{{ tender.source_url }}" target="_blank" rel="noopener noreferrer">Open original notice ↗</a></div>{% elif tender.organization_id %}<p class="small-muted" style="margin-top:1rem">This source document is stored privately inside {{ workspace.name }}.</p>{% endif %}
     </section>
 
     <section class="card">
@@ -192,6 +197,7 @@
         <span class="badge badge-neutral">Viewer access</span>
       {% endif %}
     </section>
+    {% if can_delete_tender %}<p class="small-muted">Removing this upload permanently deletes it when no bid exists. If a bid has already been started, TenderPilot archives the tender, removes its PDF and preserves the existing bid and audit history.</p>{% endif %}
     <section class="card">
       <div class="card-header"><div><h2>Source documents</h2><p class="small-muted">Files linked to this tender. Text-based PDFs can be analyzed by AI.</p></div><span class="badge badge-neutral">{{ documents|length }}</span></div>
       {% for document in documents %}

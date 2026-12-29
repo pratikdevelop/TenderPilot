@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -33,6 +34,24 @@ class Bid(models.Model):
     class Meta:
         ordering = ["-updated_at"]
         constraints = [models.UniqueConstraint(fields=("organization", "tender"), name="uniq_org_tender_bid")]
+
+    def clean(self):
+        super().clean()
+        if self.organization_id and self.tender_id:
+            tender_organization_id = self.tender.organization_id
+            if tender_organization_id and tender_organization_id != self.organization_id:
+                raise ValidationError({
+                    "tender": "This tender is private to another workspace."
+                })
+
+    def save(self, *args, **kwargs):
+        if self.organization_id and self.tender_id:
+            tender_organization_id = self.tender.organization_id
+            if tender_organization_id and tender_organization_id != self.organization_id:
+                raise ValidationError({
+                    "tender": "This tender is private to another workspace."
+                })
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.organization.name} — {self.tender.title[:70]}"

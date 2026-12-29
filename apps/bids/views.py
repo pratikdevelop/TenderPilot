@@ -22,6 +22,7 @@ from apps.organizations.access import (
 )
 from apps.organizations.forms import CompanyDocumentUploadForm
 from apps.organizations.models import CompanyDocument, OrganizationActivity
+from apps.tenders.access import workspace_visible_tenders
 from apps.tenders.ai import analysis_is_stale
 from apps.tenders.models import Tender, TenderWorkspaceAnalysis, WorkspaceTenderRequirement
 
@@ -41,7 +42,9 @@ def _bid_for_workspace(user, workspace, bid_id):
         filter_by_user_workspaces(
             Bid.objects.select_related("tender", "created_by"),
             user, roles=WORKSPACE_VIEW_ROLES,
-        ).filter(organization=workspace),
+        ).filter(organization=workspace).filter(
+            Q(tender__organization__isnull=True) | Q(tender__organization=workspace)
+        ),
         pk=bid_id,
     )
 
@@ -218,7 +221,9 @@ def bid_list(request, pk):
     query = request.GET.get("q", "").strip()[:160]
     status = request.GET.get("status", "")
     decision = request.GET.get("decision", "")
-    bids = Bid.objects.filter(organization=workspace).select_related("tender", "created_by")
+    bids = Bid.objects.filter(organization=workspace).filter(
+        Q(tender__organization__isnull=True) | Q(tender__organization=workspace)
+    ).select_related("tender", "created_by")
     if query:
         bids = bids.filter(
             Q(tender__title__icontains=query)
@@ -507,7 +512,7 @@ def start_bid(request, pk, tender_id):
     workspace = _workspace(request.user, pk)
     if not user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES):
         raise PermissionDenied
-    tender = get_object_or_404(Tender, pk=tender_id)
+    tender = get_object_or_404(workspace_visible_tenders(workspace), pk=tender_id)
     now = timezone.now()
     if tender.status in (Tender.Status.CLOSED, Tender.Status.CANCELLED) or (
         tender.submission_deadline and tender.submission_deadline <= now

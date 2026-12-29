@@ -3,12 +3,15 @@
 {% block content %}
 <p class="breadcrumb"><a href="{% url 'dashboard' %}">Overview</a><span>/</span><a href="{% url 'workspace_detail' workspace.pk %}">{{ workspace.name }}</a><span>/</span><span class="current">Tender library</span></p>
 <div class="page-heading">
-  <div><p class="eyebrow">Shared procurement opportunities</p><h1>Tender library</h1><p class="subtitle">Discover tenders from across your sources, review the details and start a private bid workspace when you find the right fit.</p></div>
-  <a class="button-secondary" href="{% url 'workspace_bid_list' workspace.pk %}">View bid pipeline ↗</a>
+  <div><p class="eyebrow">Procurement opportunities</p><h1>Tender library</h1><p class="subtitle">Browse the shared catalogue and upload tender PDFs that stay private to this workspace. Start a bid workspace when you find the right fit.</p></div>
+  <div class="button-row">
+    {% if can_upload_tender %}<a class="button" href="{% url 'workspace_tender_upload' workspace.pk %}">Upload tender PDF +</a>{% endif %}
+    <a class="button-secondary" href="{% url 'workspace_bid_list' workspace.pk %}">View bid pipeline ↗</a>
+  </div>
 </div>
 <section class="metric-grid" style="grid-template-columns:repeat(2,minmax(0,180px));margin-top:0">
   <article class="metric-card"><div class="metric-label">Results</div><strong class="metric-value">{{ total_tenders }}</strong><span class="metric-foot">Matching your filters</span></article>
-  <article class="metric-card"><div class="metric-label">Open catalogue</div><strong class="metric-value">{{ open_count }}</strong><span class="metric-foot">Open or upcoming tenders</span></article>
+  <article class="metric-card"><div class="metric-label">Open tenders</div><strong class="metric-value">{{ open_count }}</strong><span class="metric-foot">Open or upcoming tenders</span></article>
 </section>
 <form class="toolbar" method="get">
   <div class="search-form">
@@ -28,13 +31,14 @@
   </select>
 </form>
 
-<div class="section-intro"><div><h2>Matching opportunities</h2><p class="small-muted">Sorted by earliest submission deadline.</p></div><span class="badge badge-neutral">Shared with all workspaces</span></div>
+<div class="section-intro"><div><h2>Matching opportunities</h2><p class="small-muted">Sorted by earliest submission deadline.</p></div><span class="badge badge-neutral">Shared catalogue + this workspace's private uploads</span></div>
 {% if page_obj.object_list %}
   <div class="tender-grid">
     {% for tender in page_obj %}
       <article class="tender-card">
         <div class="tender-card-top">
           <span class="badge badge-blue">{{ tender.get_source_display }}</span>
+          {% if tender.organization_id %}<span class="badge badge-neutral">Private to this workspace</span>{% else %}<span class="badge badge-neutral">Shared catalogue</span>{% endif %}
           {% if tender.status == "active" or tender.status == "discovered" %}<span class="badge badge-green">{{ tender.get_status_display }}</span>
           {% elif tender.status == "closed" or tender.status == "cancelled" %}<span class="badge badge-red">{{ tender.get_status_display }}</span>
           {% else %}<span class="badge badge-amber">{{ tender.get_status_display }}</span>{% endif %}
@@ -62,6 +66,6 @@
     </div>
   </div>
 {% else %}
-  <div class="empty-state"><span class="empty-icon">◫</span><h2>No tenders match those filters</h2><p>Try a different keyword or clear one of the filters. The catalogue is shared across all your workspaces.</p><a class="button-secondary" href="{% url 'workspace_tender_list' workspace.pk %}">Clear filters</a></div>
+  <div class="empty-state"><span class="empty-icon">◫</span><h2>No tenders match those filters</h2><p>Try another keyword or clear a filter. You can also upload a PDF to keep a tender private to this workspace.</p><a class="button-secondary" href="{% url 'workspace_tender_list' workspace.pk %}">Clear filters</a></div>
 {% endif %}
 {% endblock %}
