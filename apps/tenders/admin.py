@@ -79,7 +79,13 @@ class TenderAdmin(admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
         if obj is not None and obj.organization_id is not None:
             return _can_admin_tender(request, obj, WORKSPACE_VIEW_ROLES)
-        return super().has_view_permission(request, obj)
+        return (
+            super().has_view_permission(request, obj)
+            or organizations_for_user(
+                request.user,
+                roles=WORKSPACE_VIEW_ROLES,
+            ).exists()
+        )
 
     def has_change_permission(self, request, obj=None):
         if obj is not None and obj.organization_id is not None:
@@ -149,6 +155,19 @@ class TenderDocumentAdmin(admin.ModelAdmin):
             tender__in=_admin_visible_tenders(request)
         )
 
+    def has_module_permission(self, request):
+        return (
+            request.user.is_active
+            and request.user.is_staff
+            and (
+                super().has_module_permission(request)
+                or organizations_for_user(
+                    request.user,
+                    roles=WORKSPACE_VIEW_ROLES,
+                ).exists()
+            )
+        )
+
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "tender":
             kwargs["queryset"] = _admin_visible_tenders(request)
@@ -157,7 +176,13 @@ class TenderDocumentAdmin(admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
         if obj is not None and obj.tender.organization_id is not None:
             return _can_admin_tender(request, obj.tender, WORKSPACE_VIEW_ROLES)
-        return super().has_view_permission(request, obj)
+        return (
+            super().has_view_permission(request, obj)
+            or organizations_for_user(
+                request.user,
+                roles=WORKSPACE_VIEW_ROLES,
+            ).exists()
+        )
 
     def has_change_permission(self, request, obj=None):
         if obj is not None and obj.tender.organization_id is not None:

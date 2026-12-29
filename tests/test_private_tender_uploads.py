@@ -277,13 +277,18 @@ def test_delete_archives_and_removes_pdf_but_preserves_existing_bid_history(clie
     assert BidActivity.objects.filter(pk=activity.pk).exists()
 
     listing = client.get(reverse("workspace_tender_list", args=(workspace.pk,)))
-    assert tender.title.encode() not in listing.content
+    visible_tender_ids = set(
+        listing.context["page_obj"].object_list.values_list("pk", flat=True)
+    )
+    assert tender.pk not in visible_tender_ids
     assert client.get(
         reverse("workspace_tender_detail", args=(workspace.pk, tender.pk))
     ).status_code == 404
-    assert client.get(
+    bid_page = client.get(
         reverse("workspace_bid_detail", args=(workspace.pk, bid.pk))
-    ).status_code == 200
+    )
+    assert bid_page.status_code == 200
+    assert b"original private tender pdf was removed" in bid_page.content.lower()
 
 
 @pytest.mark.django_db
@@ -359,6 +364,8 @@ def test_tender_and_document_admin_querysets_are_workspace_scoped():
     assert shared.pk in visible_ids
     assert private_b.pk not in visible_ids
     assert doc_a.pk in visible_document_ids
+    assert tender_admin.has_view_permission(request)
+    assert document_admin.has_view_permission(request)
     assert tender_admin.has_view_permission(request, private_a)
     assert not tender_admin.has_view_permission(request, private_b)
     assert not tender_admin.has_delete_permission(request, private_a)
