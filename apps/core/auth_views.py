@@ -66,6 +66,8 @@ def dashboard(request):
         .order_by("tender__submission_deadline", "id")[:8]
     )
     open_tenders = Tender.objects.filter(
+        organization__isnull=True,
+        archived_at__isnull=True,
         status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
     ).filter(
         Q(submission_deadline__isnull=True) | Q(submission_deadline__gt=now)
@@ -85,6 +87,8 @@ def dashboard(request):
             "upcoming_deadline_bids": upcoming_deadline_bids,
             "open_tenders": open_tenders,
             "open_tender_count": Tender.objects.filter(
+                organization__isnull=True,
+                archived_at__isnull=True,
                 status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
             ).filter(
                 Q(submission_deadline__isnull=True) | Q(submission_deadline__gt=now)

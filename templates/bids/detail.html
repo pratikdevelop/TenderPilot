@@ -6,9 +6,15 @@
   <div><p class="eyebrow">Bid workspace · {{ workspace.name }}</p><h1>{{ bid.tender.title }}</h1><p class="subtitle">{{ bid.tender.authority|default:bid.tender.department|default:"Issuing authority not listed" }} · {{ bid.tender.source_reference }}</p></div>
   <div class="button-row">
     {% if bid.decision == "bid" %}<span class="badge badge-green">Decision: Bid</span>{% elif bid.decision == "no_bid" %}<span class="badge badge-red">Decision: No bid</span>{% else %}<span class="badge badge-neutral">Decision pending</span>{% endif %}
-    <a class="button-secondary" href="{% url 'workspace_tender_detail' workspace.pk bid.tender_id %}">View tender ↗</a>
+    {% if bid.tender.archived_at %}<span class="badge badge-amber">Tender source archived</span>
+    {% else %}<a class="button-secondary" href="{% url 'workspace_tender_detail' workspace.pk bid.tender_id %}">View tender ↗</a>{% endif %}
   </div>
 </div>
+{% if bid.tender.archived_at %}
+  <div class="notice warning" style="margin-bottom:1.25rem">
+    The original private tender PDF was removed from the tender library after this bid was created. This bid workspace and its audit history are preserved, but the source document is no longer available. Treat earlier AI findings as out of date and use your separately retained source copy for any further review.
+  </div>
+{% endif %}
 
 <div class="detail-layout">
   <div class="detail-main">

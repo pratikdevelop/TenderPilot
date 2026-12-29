@@ -1,4 +1,6 @@
+import hashlib
 import logging
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
@@ -6,15 +8,17 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.bids.models import Bid
 from apps.organizations.access import (
     BID_WRITE_ROLES,
+    WORKSPACE_ADMIN_ROLES,
     WORKSPACE_VIEW_ROLES,
     organizations_for_user,
     role_for_user,
@@ -22,12 +26,14 @@ from apps.organizations.access import (
 )
 from apps.organizations.models import CompanyDocument, OrganizationMembership
 
+from .access import workspace_visible_tenders
 from .ai import (
     TenderAIError,
     TenderAIQuotaExceeded,
     analysis_is_stale,
     analyze_workspace_tender,
 )
+from .forms import WorkspaceTenderUploadForm
 from .models import Tender, TenderDocument, TenderWorkspaceAnalysis
 
 logger = logging.getLogger(__name__)
@@ -54,7 +60,7 @@ def tender_list(request, pk):
     deadline = request.GET.get("deadline", "")
     now = timezone.now()
 
-    tenders = Tender.objects.all()
+    tenders = workspace_visible_tenders(workspace)
     if query:
         tenders = tenders.filter(
             Q(title__icontains=query)
@@ -104,7 +110,8 @@ def tender_list(request, pk):
         "source_choices": Tender.Source.choices,
         "status_choices": Tender.Status.choices,
         "total_tenders": paginator.count,
-        "open_count": Tender.objects.filter(
+        "can_upload_tender": user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES),
+        "open_count": workspace_visible_tenders(workspace).filter(
             status__in=(Tender.Status.DISCOVERED, Tender.Status.UNDER_REVIEW, Tender.Status.ACTIVE)
         ).filter(
             Q(submission_deadline__isnull=True) | Q(submission_deadline__gt=now)
@@ -118,7 +125,7 @@ def tender_list(request, pk):
 def tender_detail(request, pk, tender_id):
     workspace = _workspace_for_request(request.user, pk)
     tender = get_object_or_404(
-        Tender.objects.prefetch_related("documents", "requirements"),
+        workspace_visible_tenders(workspace).prefetch_related("documents", "requirements"),
         pk=tender_id,
     )
     existing_bid = Bid.objects.filter(
@@ -134,6 +141,10 @@ def tender_detail(request, pk, tender_id):
         or request.user.is_superuser
     )
     can_run_ai = user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES)
+    can_delete_tender = bool(
+        tender.organization_id == workspace.pk
+        and user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES)
+    )
     now = timezone.now()
     tender_is_open = (
         tender.status not in (Tender.Status.CLOSED, Tender.Status.CANCELLED)
@@ -171,6 +182,7 @@ def tender_detail(request, pk, tender_id):
             "requirements": tender.requirements.all(),
             "documents": tender.documents.all(),
             "can_run_ai": can_run_ai,
+            "can_delete_tender": can_delete_tender,
             "ai_enabled": bool(settings.GROQ_API_KEY),
             "ai_analysis": analysis,
             "ai_analysis_stale": ai_analysis_stale,
@@ -185,7 +197,7 @@ def analyze_tender(request, pk, tender_id):
     workspace = _workspace_for_request(request.user, pk)
     if not user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES):
         raise PermissionDenied
-    tender = get_object_or_404(Tender, pk=tender_id)
+    tender = get_object_or_404(workspace_visible_tenders(workspace), pk=tender_id)
 
     if request.POST.get("confirm_ai_data_sharing") != "on":
         messages.error(
@@ -259,13 +271,17 @@ def analyze_tender(request, pk, tender_id):
 @require_GET
 def download_tender_document(request, pk, tender_id, document_id):
     """Serve a curated tender PDF only inside an authorized workspace."""
-    _workspace_for_request(request.user, pk)
-    tender = get_object_or_404(Tender, pk=tender_id)
+    workspace = _workspace_for_request(request.user, pk)
+    tender = get_object_or_404(workspace_visible_tenders(workspace), pk=tender_id)
     document = get_object_or_404(TenderDocument, pk=document_id, tender=tender)
     if not document.file or not document.file.name.lower().endswith(".pdf"):
         raise Http404
+    try:
+        file_handle = document.file.open("rb")
+    except (OSError, ValueError) as exc:
+        raise Http404 from exc
     response = FileResponse(
-        document.file.open("rb"),
+        file_handle,
         as_attachment=True,
         filename=f"tender-document-{document.pk}.pdf",
         content_type="application/pdf",
@@ -273,3 +289,100 @@ def download_tender_document(request, pk, tender_id, document_id):
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@login_required(login_url="auth_login")
+@require_http_methods(["GET", "POST"])
+def upload_tender(request, pk):
+    """Upload a PDF tender that is visible only to the selected workspace."""
+    workspace = _workspace_for_request(request.user, pk)
+    if not user_has_workspace_role(request.user, workspace, BID_WRITE_ROLES):
+        raise PermissionDenied
+
+    form = WorkspaceTenderUploadForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        uploaded = form.cleaned_data["file"]
+        digest = hashlib.sha256()
+        for chunk in uploaded.chunks():
+            digest.update(chunk)
+        uploaded.seek(0)
+
+        with transaction.atomic():
+            tender = Tender.objects.create(
+                source=Tender.Source.WORKSPACE_UPLOAD,
+                source_reference=f"workspace-{workspace.pk}-{uuid.uuid4().hex}",
+                organization=workspace,
+                uploaded_by=request.user,
+                title=form.cleaned_data["title"],
+                submission_deadline=form.cleaned_data["submission_deadline"],
+                source_url="",
+                status=Tender.Status.ACTIVE,
+            )
+            TenderDocument.objects.create(
+                tender=tender,
+                title=uploaded.name[:255],
+                file=uploaded,
+                sha256=digest.hexdigest(),
+            )
+
+        messages.success(
+            request,
+            "Tender PDF uploaded to this workspace's private tender library.",
+        )
+        return redirect("workspace_tender_detail", pk=workspace.pk, tender_id=tender.pk)
+
+    return render(
+        request,
+        "tenders/upload.html",
+        {
+            "workspace": workspace,
+            "organization": workspace,
+            "role": _workspace_role(request.user, workspace),
+            "active_nav": "tenders",
+            "form": form,
+        },
+        status=400 if request.method == "POST" else 200,
+    )
+
+
+@login_required(login_url="auth_login")
+@require_POST
+def delete_workspace_tender(request, pk, tender_id):
+    """Remove a workspace upload without breaking existing bid history."""
+    workspace = _workspace_for_request(request.user, pk)
+    if not user_has_workspace_role(request.user, workspace, WORKSPACE_ADMIN_ROLES):
+        raise PermissionDenied
+
+    tender = get_object_or_404(
+        Tender.objects.filter(
+            organization=workspace,
+            source=Tender.Source.WORKSPACE_UPLOAD,
+            archived_at__isnull=True,
+        ),
+        pk=tender_id,
+    )
+    title = tender.title
+    has_bids = Bid.objects.filter(tender=tender).exists()
+
+    # FileField storage is not deleted automatically when its model row is removed.
+    for document in list(tender.documents.all()):
+        if document.file:
+            document.file.delete(save=False)
+        document.delete()
+
+    if has_bids:
+        tender.archived_at = timezone.now()
+        tender.save(update_fields=("archived_at", "updated_at"))
+        messages.success(
+            request,
+            f"{title} was archived and its uploaded PDF was removed. "
+            "Existing bid and audit history remain available.",
+        )
+    else:
+        tender.delete()
+        messages.success(
+            request,
+            f"{title} and its uploaded PDF were permanently deleted.",
+        )
+
+    return redirect("workspace_tender_list", pk=workspace.pk)

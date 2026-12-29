@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Tender(models.Model):
@@ -8,6 +9,7 @@ class Tender(models.Model):
         GEM = "gem", "Government e-Marketplace"
         STATE = "state", "State e-procurement portal"
         OTHER = "other", "Other source"
+        WORKSPACE_UPLOAD = "workspace_upload", "Workspace upload"
 
     class Status(models.TextChoices):
         DISCOVERED = "discovered", "Discovered"
@@ -18,6 +20,20 @@ class Tender(models.Model):
 
     source = models.CharField(max_length=16, choices=Source.choices)
     source_reference = models.CharField(max_length=120)
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="uploaded_tenders",
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="uploaded_tenders",
+    )
     title = models.CharField(max_length=500)
     authority = models.CharField(max_length=220, blank=True)
     department = models.CharField(max_length=220, blank=True)
@@ -25,18 +41,43 @@ class Tender(models.Model):
     estimated_value = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True)
     submission_deadline = models.DateTimeField(null=True, blank=True, db_index=True)
-    source_url = models.URLField(max_length=1000)
+    source_url = models.URLField(max_length=1000, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DISCOVERED)
     description = models.TextField(blank=True)
     source_checked_at = models.DateTimeField(null=True, blank=True)
     raw_metadata = models.JSONField(default=dict, blank=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["submission_deadline", "-created_at"]
-        constraints = [models.UniqueConstraint(fields=("source", "source_reference"), name="uniq_tender_source_reference")]
-        indexes = [models.Index(fields=("status", "submission_deadline"), name="tender_status_deadline_idx")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("source", "source_reference"),
+                name="uniq_tender_source_reference",
+            ),
+            models.CheckConstraint(
+                check=(
+                    Q(source="workspace_upload", organization__isnull=False)
+                    | (
+                        ~Q(source="workspace_upload")
+                        & Q(organization__isnull=True)
+                    )
+                ),
+                name="tender_ws_source_ck",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("status", "submission_deadline"),
+                name="tender_status_deadline_idx",
+            ),
+            models.Index(
+                fields=("organization", "status", "submission_deadline"),
+                name="tender_org_status_deadline_idx",
+            ),
+        ]
 
     def __str__(self):
         return self.title
